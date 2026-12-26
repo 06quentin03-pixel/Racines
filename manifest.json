@@ -1,0 +1,12 @@
+{
+  "name": "Racines",
+  "short_name": "Racines",
+  "description": "Un arbre-cerveau en 3D pour ranger ses projets et ses idées, hors ligne.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14231e",
+  "theme_color": "#14231e",
+  "icons": [{ "src": "icone.png", "sizes": "512x512", "type": "image/png" }]
+}

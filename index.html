@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Racines</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14231e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Racines">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone.png">
+<link rel="icon" href="icone.png">
+<style>
+:root{color-scheme:dark;--fond:#14231e;--nuit:#0f1b17;--pan:#1c2f28;--trait:#34503f;--fort:#6f9080;--encre:#eef3ea;--doux:#a9bcae;--or:#f2c14e;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{display:flex;background:var(--fond);color:var(--encre);font:16px/1.5 system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:0 16px;border:1px solid var(--fort);border-radius:12px;background:transparent}
+button.p{background:var(--or);border-color:var(--or);color:var(--fond);font-weight:600}
+button.n{border:0;background:transparent}
+button.danger{border-color:#f0907c;color:#ffb3a3}
+input,textarea,select{width:100%;min-height:44px;padding:9px 14px;border:1px solid var(--fort);border-radius:12px;background:var(--fond)}
+textarea{resize:none;line-height:1.6;display:block}
+::placeholder{color:var(--doux);opacity:1}
+:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+h1,h2,h3,p{margin:0}h1{font-size:34px;line-height:1.1}h2{font-size:21px;line-height:1.25}
+.doux{color:var(--doux)}.petit{font-size:14px}
+.pt{flex:none;width:12px;height:12px;border-radius:50%;display:inline-block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#nav{flex:none;width:calc(92px + var(--sl));padding:calc(20px + var(--st)) 8px 8px calc(8px + var(--sl));display:flex;flex-direction:column;gap:8px;background:var(--nuit)}
+#nav button{height:62px;padding:0;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px}
+#nav button[aria-current]{background:var(--or);color:var(--fond);font-weight:600}
+#nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8}
+#nav [data-v=reglages]{margin-top:auto;position:relative}
+#nav .alerte::after{content:"";position:absolute;top:6px;right:16px;width:11px;height:11px;border-radius:50%;background:#f0907c}
+#arbre{flex:1;display:flex}
+#scene{flex:1;position:relative;overflow:hidden}
+#toile{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#haut{position:absolute;top:calc(20px + var(--st));left:20px;right:20px;display:flex;gap:10px}
+#cherche{flex:1;position:relative}#cherche input{background:var(--pan)}
+#trouve{position:absolute;top:50px;left:0;right:0;border-radius:12px;background:var(--pan);overflow:hidden}
+#trouve button{display:flex;width:100%;align-items:center;gap:10px;border:0;border-radius:0;border-bottom:1px solid var(--trait);text-align:left}
+#bas{position:absolute;bottom:calc(18px + var(--sb));left:20px;right:20px;display:flex;gap:10px;pointer-events:none}
+#bas button{pointer-events:auto;background:var(--pan)}#bas .c{width:44px;padding:0;font-size:22px}
+#pan{flex:none;width:320px;padding:calc(26px + var(--st)) calc(22px + var(--sr)) calc(20px + var(--sb)) 22px;background:var(--pan);overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.liste{display:flex;flex-direction:column;gap:6px}
+.liste>button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:var(--fond);padding:8px 14px;overflow-wrap:anywhere}
+.liste>button.lien{border:1px dashed var(--fort);background:transparent}
+.rang{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rang>input{flex:1}
+form.rang{flex-wrap:nowrap}
+#page{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(34px + var(--st)) calc(40px + var(--sr)) calc(40px + var(--sb)) 40px}
+.col{max-width:820px;display:flex;flex-direction:column;gap:20px}
+.fiche{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:40px;max-width:1180px}
+.fiche>div{display:flex;flex-direction:column;gap:20px}
+#titre{font-size:36px;font-weight:700;line-height:1.15;border-color:transparent;background:transparent;padding:4px 0;border-radius:6px}
+#titre:hover,#titre:focus{border-bottom-color:var(--fort)}
+.lu{font-size:18px;line-height:1.65;overflow-wrap:anywhere}.lu>*{margin:0 0 .7em}.lu ul{padding-left:1.3em}
+.lu button{display:inline;min-height:0;padding:0;border:0;border-radius:3px;color:var(--or);text-decoration:underline;text-underline-offset:3px}
+.lu button.vide{color:var(--doux);text-decoration-style:dashed}
+.ligne{display:flex;align-items:center;gap:12px;min-height:54px;border-bottom:1px solid var(--trait)}
+.ligne .txt{flex:1;overflow-wrap:anywhere}
+.coche{flex:none;width:44px;padding:0;border:0;display:grid;place-items:center}
+.coche i{width:24px;height:24px;border:2px solid var(--fort);border-radius:7px;display:grid;place-items:center;font-style:normal;font-size:15px;line-height:1;color:var(--fond)}
+.coche[aria-pressed=true] i{background:var(--or);border-color:var(--or)}
+.fait{color:var(--doux);text-decoration:line-through}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.photos button{padding:0;border:0;aspect-ratio:1;overflow:hidden;background:var(--pan)}.photos img{width:100%;height:100%;object-fit:cover;display:block}
+.noeud{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--trait)}
+.noeud .nom{flex:1;border:0;text-align:left;display:flex;align-items:center;gap:10px;padding:8px;overflow-wrap:anywhere}
+.noeud .pli{width:44px;padding:0;border:0;color:var(--doux)}
+.bloc{padding:20px;border-radius:14px;background:var(--pan);display:flex;flex-direction:column;gap:12px}
+.pal button{width:44px;height:44px;padding:0;border:3px solid transparent;border-radius:50%}.pal button[aria-pressed=true]{border-color:var(--encre)}
+dialog{width:min(520px,calc(100vw - 32px));max-height:min(80vh,680px);padding:24px;border:0;border-radius:18px;background:var(--pan);color:var(--encre);overflow-y:auto}
+dialog::backdrop{background:rgba(6,12,10,.7)}
+dialog>div{display:flex;flex-direction:column;gap:16px}dialog img{width:100%;border-radius:10px}
+#toast{position:fixed;left:50%;bottom:calc(26px + var(--sb));transform:translateX(-50%);z-index:9;max-width:calc(100vw - 32px);padding:6px 8px 6px 18px;min-height:52px;border-radius:14px;background:var(--encre);color:var(--fond);display:flex;align-items:center;gap:12px}
+#toast button{border:0;font-weight:700;color:#205040}
+@media(max-width:820px){.fiche{grid-template-columns:minmax(0,1fr)}#pan{width:280px}}
+@media(max-width:700px){body{flex-direction:column}#nav{order:2;width:auto;flex-direction:row;gap:2px;padding:6px 6px calc(6px + var(--sb))}#nav button{flex:1;height:54px;font-size:12px}#nav [data-v=reglages]{margin:0}
+#arbre{flex-direction:column;min-height:0}#pan{width:auto;max-height:42%;padding:16px 18px}#page{min-height:0;padding:calc(22px + var(--st)) 18px 24px}#titre,h1{font-size:29px}#haut,#bas{left:12px;right:12px}#bas{bottom:12px}#haut{top:calc(10px + var(--st))}#toast{bottom:calc(80px + var(--sb));width:max-content}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<nav id="nav" aria-label="Navigation">
+<button data-v="arbre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9M8 21l4-4 4 4M12 13c-6 1-9-2-8-5 0-3 4-5 8-5s8 2 8 5c1 3-2 6-8 5zM8 7l4 5 4-5"/></svg>Arbre</button>
+<button data-v="fiches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Fiches</button>
+<button data-v="idees"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z"/></svg>Idées</button>
+<button data-v="taches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l2 2 3-4M4 16l2 2 3-4M12 7h8M12 17h8"/></svg>À faire</button>
+<button data-v="reglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 3v12M8 11l4 4 4-4"/></svg>Sauver</button>
+</nav>
+<section id="arbre" aria-label="Arbre-cerveau">
+<div id="scene">
+<canvas id="toile" role="img" aria-label="Arbre-cerveau en 3D. La même liste est dans Fiches."></canvas>
+<div id="haut"><div id="cherche"><label class="sr" for="q">Chercher</label><input id="q" type="search" placeholder="Chercher" autocomplete="off"><div id="trouve" hidden></div></div><button class="p" data-a="branche">Nouvelle branche</button></div>
+<div id="bas"><button data-a="tourne" id="tourne">Faire tourner</button><button class="c" data-a="moins" aria-label="Dézoomer">−</button><button class="c" data-a="plus" aria-label="Zoomer">+</button><button data-a="isole" id="isole" aria-pressed="false" hidden>Isoler la branche</button></div>
+</div>
+<aside id="pan" aria-label="Fiche choisie"></aside>
+</section>
+<main id="page" hidden></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<input id="fichier" type="file" accept=".json,application/json" hidden>
+<input id="photo" type="file" accept="image/*" multiple hidden>
+<script>
+'use strict';
+// ---------- Outils ----------
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const plat = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const uid = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const nomPropre = (s) => String(s).replace(/[[\]\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+const PAL = ['#f08a6b', '#8ec5e8', '#f2c14e', '#7fd1a2', '#c9b3f0', '#f3a6c4', '#d9e27a', '#e0b48a'];
+const STATUTS = ['Sans statut', 'À lancer', 'En cours', 'En pause', 'Terminé'];
+const calme = matchMedia('(prefers-reduced-motion: reduce)');
+
+// ---------- Stockage sur l'appareil (IndexedDB) ----------
+let base = null;
+const ouvre = () => new Promise((ok, non) => {
+  const r = indexedDB.open('racines-db', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('etat'); r.result.createObjectStore('photos'); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => non(r.error);
+});
+const tx = (magasin, mode, f) => new Promise((ok, non) => {
+  if (!base) return non(new Error('stockage indisponible'));
+  const t = base.transaction(magasin, mode), q = f(t.objectStore(magasin));
+  t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => non(t.error);
+});
+const vide = () => ({ v: 1, nodes: [{ id: 'r', p: null, name: 'Départ' }], ideas: [], saved: 0, dirty: 0 });
+let db = vide(), minuteur = 0;
+const ecris = async () => {
+  clearTimeout(minuteur); minuteur = 0;
+  try { await tx('etat', 'readwrite', (s) => s.put(JSON.parse(JSON.stringify(db)), 'db')); }
+  catch (e) { toast('Enregistrement impossible. Fais une sauvegarde maintenant.'); }
+};
+const change = () => { if (!db.dirty) db.dirty = Date.now(); clearTimeout(minuteur); minuteur = setTimeout(ecris, 250); badge(); };
+const enRetard = () => db.dirty && Date.now() - db.dirty > 7 * 864e5;
+const badge = () => $('[data-v=reglages]').classList.toggle('alerte', !!enRetard());
+
+// ---------- Modèle ----------
+let N = {}, K = {};
+const indexe = () => { N = {}; K = {}; db.nodes.forEach((n) => { N[n.id] = n; K[n.id] = K[n.id] || []; }); db.nodes.forEach((n) => { if (n.p) K[n.p].push(n.id); }); };
+const chemin = (id) => { const c = []; for (let n = N[id]; n; n = N[n.p]) c.unshift(n); return c; };
+const couleur = (id) => { const c = chemin(id); return c[1] ? c[1].c || PAL[0] : '#eef3ea'; };
+const descend = (id) => [id, ...K[id].flatMap(descend)];
+const couleurLibre = () => { const u = K.r.map((k) => N[k].c); return PAL.map((c) => [u.filter((x) => x === c).length, c]).sort((a, b) => a[0] - b[0])[0][1]; };
+const cree = (p, nom, plus = {}) => { const n = { id: uid(), p, name: nomPropre(nom) || 'Sans nom', note: '', tasks: [], links: [], photos: [], st: 0, t: Date.now(), ...plus }; if (p === 'r') n.c = couleurLibre(); db.nodes.push(n); indexe(); change(); return n; };
+const resout = (nom, depuis) => { const c = db.nodes.filter((n) => plat(n.name) === plat(nom)); if (c.length < 2 || !depuis) return c[0]; const b = chemin(depuis)[1]; return c.find((n) => chemin(n.id)[1] === b) || c[0]; };
+const RE = /\[\[([^[\]\n]+)\]\]/g;
+const cites = (n) => [...String(n.note || '').matchAll(RE)].map((m) => resout(m[1], n.id)).filter((x) => x && x.id !== n.id).map((x) => x.id);
+const liensDe = (id) => [...new Set([...(N[id].links || []), ...cites(N[id])])].filter((x) => N[x] && x !== id);
+let croises = [];
+const calculeLiens = () => { const vu = new Set(); croises = []; db.nodes.forEach((n) => liensDe(n.id).forEach((b) => { const c = [n.id, b].sort().join('|'); if (!vu.has(c)) { vu.add(c); croises.push([n.id, b]); } })); };
+const renomme = (n, brut) => {
+  const nom = nomPropre(brut); if (!nom || nom === n.name) return;
+  const qui = db.nodes.filter((x) => x.note).map((x) => [x, x.note.replace(RE, (t, a) => { const r = resout(a, x.id); return r && r.id === n.id ? `[[${nom}]]` : t; })]);
+  n.name = nom; qui.forEach(([x, t]) => { x.note = t; }); change(); refais();
+};
+const supprime = (id) => {
+  const copie = JSON.stringify(db.nodes), ids = new Set(descend(id)), p = N[id].p, nom = N[id].name;
+  db.nodes = db.nodes.filter((n) => !ids.has(n.id)); db.nodes.forEach((n) => { if (n.links) n.links = n.links.filter((l) => !ids.has(l)); });
+  ui.sel = p; if (ui.iso && ids.has(ui.iso)) ui.iso = null; change(); refais();
+  if (ui.view === 'fiche') va(p === 'r' ? 'fiches' : 'fiche'); else rendu();
+  toast(`« ${nom} » supprimée`, 'Annuler', () => { db.nodes = JSON.parse(copie); ui.sel = id; change(); refais(); rendu(); });
+};
+const chercheN = (q) => { const m = plat(q); return m ? db.nodes.filter((n) => n.id !== 'r' && (plat(n.name).includes(m) || plat(n.note || '').includes(m))).sort((a, b) => plat(b.name).includes(m) - plat(a.name).includes(m)) : []; };
+
+// ---------- Arbre-cerveau 3D ----------
+const CY = -85, BX = 250, BY = 200, BZ = 305;
+const cerveau = (az, el, f) => { const c = Math.cos(el), y = Math.sin(el); return [c * Math.cos(az) * BX * f, CY - y * BY * f * (y < 0 ? 0.68 : 1), c * Math.sin(az) * BZ * f]; };
+const PLIS = [];
+[1, -1].forEach((cote) => {
+  for (let j = 0; j < 7; j++) { const L = []; for (let i = 0; i <= 54; i++) { const u = i / 54, phi = cote * (Math.PI / 2 - 0.05) - cote * u * (Math.PI - 0.1), el = -0.75 + j * 0.31 + 0.15 * Math.sin(u * 21 + j * 2.1) + 0.05 * Math.sin(u * 43 + j), p = cerveau(phi, Math.min(1.45, el), 1.04); L.push([p[0] + cote * 9, p[1], p[2]]); } PLIS.push(L); }
+  const M = []; for (let i = 0; i <= 40; i++) { const t = -0.35 + i / 40 * (Math.PI + 0.7), y = Math.sin(t); M.push([cote * 9, CY - y * BY * 1.04 * (y < 0 ? 0.68 : 1), Math.cos(t) * BZ * 1.04]); } PLIS.push(M);
+});
+const TRONC = [];
+for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, L = []; for (let k = 0; k <= 16; k++) { const u = k / 16, r = 13 + 150 * Math.pow(1 - u, 4.5) + 26 * Math.pow(u, 5), w = a + u * 1.5; L.push([Math.cos(w) * r, 265 - u * 225, Math.sin(w) * r]); } TRONC.push(L); }
+const V = {}; // position animée de chaque fiche : {v, but, az, g}
+const place = () => {
+  const feuilles = (id) => K[id].length ? K[id].reduce((s, k) => s + feuilles(k), 0) : 1;
+  const pose = (id, a0, a1, el, g) => {
+    const az = (a0 + a1) / 2, but = g === 0 ? [0, 52, 0] : cerveau(az, el, 0.5 + 0.5 * (1 - Math.pow(0.45, g - 1)));
+    const o = V[id]; V[id] = { v: o ? o.v : V[N[id].p] ? V[N[id].p].v.slice() : but.slice(), but, az, g };
+    const e = K[id], m = e.length; if (!m) return;
+    const large = g === 0 ? a1 - a0 : Math.min(a1 - a0, 2.2), s0 = az - large / 2, poids = e.map((k) => Math.sqrt(feuilles(k))), tot = poids.reduce((a, b) => a + b, 0), rangs = g === 0 ? (m > 8 ? 3 : 2) : Math.min(3, m);
+    let s = s0;
+    e.forEach((k, i) => { const w = large * poids[i] / tot; const h = g === 0 ? (rangs === 3 ? [0.02, 0.45, 0.88] : [0.02, 0.62])[i % rangs] : el + (m === 1 ? 0.22 : (i % rangs - (rangs - 1) / 2) * (rangs === 3 ? 0.42 : 0.72) / Math.max(1, g - 1)); pose(k, s, s + w, Math.max(-0.4, Math.min(1.1, h)), g + 1); s += w; });
+  };
+  pose('r', 0, Math.PI * 2, 0, 0);
+  Object.keys(V).forEach((k) => { if (!N[k]) delete V[k]; });
+};
+const toile = $('#toile'), cx = toile.getContext('2d');
+const cam = { a: 0.55, b: null, tilt: 0.14, zoom: 1, W: 0, H: 0 };
+let sale = true, ecran = {};
+const taille = () => { const r = toile.getBoundingClientRect(); if (!r.width) return; const d = Math.min(2, devicePixelRatio || 1); cam.W = r.width; cam.H = r.height; toile.width = r.width * d; toile.height = r.height * d; cx.setTransform(d, 0, 0, d, 0, 0); sale = true; };
+new ResizeObserver(taille).observe(toile);
+const dessine = () => {
+  const { W, H } = cam; if (!W) return;
+  const S = Math.min(W / 690, (H - 90) / 610) * cam.zoom, ca = Math.cos(cam.a), sa = Math.sin(cam.a), ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt);
+  const pr = (v) => { const Y = v[1] + 12, x = v[0] * ca + v[2] * sa, z = v[2] * ca - v[0] * sa, y = Y * ct - z * st, d = Y * st + z * ct, k = 1300 / (1300 + d) * S; return { x: W / 2 + x * k, y: H / 2 + 14 + y * k, d, k }; };
+  cx.clearRect(0, 0, W, H); cx.lineCap = cx.lineJoin = 'round'; cx.setLineDash([]);
+  const av = new Path2D(), ar = new Path2D();
+  PLIS.forEach((L) => { const q = L.map(pr); let avant = null; for (let i = 1; i < q.length; i++) { const f = q[i].d < 0, c = f ? av : ar; if (avant !== f) c.moveTo(q[i - 1].x, q[i - 1].y); c.lineTo(q[i].x, q[i].y); avant = f; } });
+  const trace = (p, c, w, o) => { cx.globalAlpha = o; cx.strokeStyle = c; cx.lineWidth = w; cx.stroke(p); };
+  trace(ar, '#5f8f78', 1.2, 0.3);
+  TRONC.map((L) => L.map(pr)).sort((a, b) => b[6].d - a[6].d).forEach((q) => { const p = new Path2D(); q.forEach((c) => p.lineTo(c.x, c.y)); const f = q[6].d < 0; trace(p, f ? '#b98a5e' : '#7d6247', 9 * S, 1); });
+  const P = {}; Object.keys(V).forEach((id) => { P[id] = pr(V[id].v); }); ecran = P;
+  const q = plat($('#q').value), trouve = q ? new Set(chercheN(q).map((n) => n.id)) : null, iso = ui.iso && N[ui.iso] ? new Set([...descend(ui.iso), 'r']) : null;
+  const clair = (id) => (!trouve || trouve.has(id)) && (!iso || iso.has(id));
+  const cur = N[ui.sel] || N.r, li = croises.filter((l) => l.includes(cur.id)), pres = new Set([cur.id, cur.p, ...K[cur.id], ...li.flat()]);
+  const ordre = Object.keys(P).sort((a, b) => P[b].d - P[a].d);
+  ordre.forEach((id) => { const n = N[id]; if (!n.p) return; const A = V[n.p].v, B = V[id].v, g = V[id].g, a = P[n.p], b = P[id], c = pr([A[0] * 0.65 + B[0] * 0.35, (A[1] + B[1]) / 2 - (g === 1 ? 45 : 14), A[2] * 0.65 + B[2] * 0.35]), sur = id === cur.id || n.p === cur.id, p = new Path2D(); p.moveTo(a.x, a.y); p.quadraticCurveTo(c.x, c.y, b.x, b.y); trace(p, couleur(id), ((g === 1 ? 7 : g === 2 ? 3.6 : 2) + (sur ? 1.4 : 0)) * Math.min(1.4, S), !clair(id) ? 0.1 : sur ? 1 : Math.max(0.35, 0.8 - b.d / 700)); });
+  cx.setLineDash([4, 7]); croises.forEach(([i, j]) => { const a = P[i], b = P[j]; if (!a || !b) return; const sur = i === cur.id || j === cur.id, p = new Path2D(); p.moveTo(a.x, a.y); p.lineTo(b.x, b.y); trace(p, '#eef3ea', sur ? 2.4 : 1.4, !(clair(i) && clair(j)) ? 0.08 : sur ? 0.95 : 0.4); }); cx.setLineDash([]);
+  trace(av, '#86b89f', 1.6, 0.5);
+  ordre.forEach((id) => { const p = P[id], g = V[id].g, r = Math.max(4, ([15, 13, 9.5, 6.5][g] || 5.5) * p.k); p.r = r; cx.globalAlpha = !clair(id) ? 0.15 : pres.has(id) ? 1 : Math.max(0.5, Math.min(1, 0.9 - p.d / 700)); const c = couleur(id);
+    if (id === cur.id) { cx.beginPath(); cx.arc(p.x, p.y, r + 6, 0, 7); cx.fillStyle = '#eef3ea'; cx.fill(); cx.beginPath(); cx.arc(p.x, p.y, r + 3, 0, 7); cx.fillStyle = '#14231e'; cx.fill(); }
+    cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7); cx.fillStyle = c; cx.fill();
+    if (N[id].st === 4) { cx.beginPath(); cx.arc(p.x, p.y, r * 0.55, 0, 7); cx.fillStyle = '#14231e'; cx.fill(); } });
+  // Étiquettes : les plus importantes d'abord, jamais deux au même endroit
+  const pris = [], rang = (id) => (id === cur.id ? -1e5 : pres.has(id) ? -5e4 : 0) + V[id].g * 2000 + P[id].d;
+  cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  ordre.filter(clair).sort((a, b) => rang(a) - rang(b)).forEach((id) => { const p = P[id], g = V[id].g, fs = g < 2 ? 16 : g === 2 ? 14 : 13; if (id !== cur.id && !pres.has(id) && !trouve && p.d > (g < 2 ? 260 : 60 * cam.zoom)) return;
+    cx.font = `${g < 2 ? 700 : 500} ${fs}px system-ui,-apple-system,sans-serif`; let t = N[id].name; if (t.length > 26) t = t.slice(0, 25) + '…'; const w = cx.measureText(t).width + 10, h = fs + 6, x = p.x - w / 2, y = p.y + p.r + (id === cur.id ? 8 : 3);
+    if (pris.some((o) => x < o[0] + o[2] && x + w > o[0] && y < o[1] + o[3] && y + h > o[1])) return; pris.push([x, y, w, h]);
+    cx.globalAlpha = 0.84; cx.fillStyle = '#14231e'; cx.fillRect(x, y, w, h); cx.globalAlpha = 1; cx.fillStyle = '#eef3ea'; cx.fillText(t, p.x, y + h / 2 + 0.5); });
+  cx.globalAlpha = 1;
+};
+let der = 0;
+const boucle = (t) => {
+  requestAnimationFrame(boucle); if (ui.view !== 'arbre' || document.hidden) { der = t; return; }
+  const dt = Math.min(60, t - der); der = t;
+  if (ui.spin && !doigts.size) { cam.a += dt * 0.00016; sale = true; }
+  if (cam.b !== null) { const e = cam.b - cam.a; if (Math.abs(e) < 0.004 || calme.matches) { cam.a = cam.b; cam.b = null; } else cam.a += e * Math.min(1, dt * 0.007); sale = true; }
+  Object.values(V).forEach((n) => { for (let i = 0; i < 3; i++) { const e = n.but[i] - n.v[i]; if (e) { n.v[i] = Math.abs(e) < 0.4 || calme.matches ? n.but[i] : n.v[i] + e * Math.min(1, dt * 0.007); sale = true; } } });
+  if (sale) { sale = false; dessine(); }
+};
+const vise = (id) => { if (id === 'r' || !V[id]) return; let b = V[id].az + Math.PI / 2 + 0.35; const tour = Math.PI * 2; b = cam.a + ((((b - cam.a) % tour) + tour + Math.PI) % tour) - Math.PI; cam.b = b; sale = true; };
+const doigts = new Map(); let bouge = 0, pince = 0, tap = { id: null, t: 0 };
+toile.addEventListener('pointerdown', (e) => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); toile.setPointerCapture(e.pointerId); if (!doigts.size) bouge = 0; doigts.set(e.pointerId, [e.clientX, e.clientY]); cam.b = null; if (doigts.size === 2) { const [a, b] = [...doigts.values()]; pince = Math.hypot(a[0] - b[0], a[1] - b[1]); bouge = 99; } });
+toile.addEventListener('pointermove', (e) => { const o = doigts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; doigts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (doigts.size === 1) { bouge += Math.abs(dx) + Math.abs(dy); cam.a -= dx * 0.007; cam.tilt = Math.max(-0.4, Math.min(1.3, cam.tilt + dy * 0.005)); }
+  else if (doigts.size === 2) { const [a, b] = [...doigts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pince) zoome(d / pince); pince = d; } sale = true; });
+const leve = (e) => { if (!doigts.delete(e.pointerId) || e.type === 'pointercancel' || bouge > 9 || doigts.size) return; const r = toile.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let m = null, md = 1e9;
+  Object.entries(ecran).forEach(([id, p]) => { const d = Math.hypot(p.x - x, p.y - y); if (d < Math.max(24, (p.r || 0) + 8) && d + p.d * 0.03 < md) { md = d + p.d * 0.03; m = id; } });
+  if (!m) return; const t = Date.now(); if (tap.id === m && t - tap.t < 450 && m !== 'r') { ouvreFiche(m); return; } tap = { id: m, t }; ui.sel = m; ui.spin = false; sale = true; panneau(); };
+toile.addEventListener('pointerup', leve); toile.addEventListener('pointercancel', leve);
+toile.addEventListener('wheel', (e) => { e.preventDefault(); zoome(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+const zoome = (f) => { cam.zoom = Math.max(0.6, Math.min(4, cam.zoom * f)); sale = true; };
+
+// ---------- Écrans ----------
+const ui = { view: 'arbre', sel: 'r', iso: null, spin: !calme.matches, lire: true, plies: new Set(), faites: false };
+const refais = () => { indexe(); place(); calculeLiens(); if (!N[ui.sel]) ui.sel = 'r'; sale = true; };
+const pt = (id) => `<span class="pt" style="background:${couleur(id)}"></span>`;
+const bouton = (id, cls = '') => `<button class="${cls}" data-a="choisir" data-id="${id}">${pt(id)}<span>${esc(N[id].name)}</span></button>`;
+const lieu = (id) => chemin(id).slice(1, -1).map((n) => esc(n.name)).join(' / ');
+const panneau = () => {
+  const n = N[ui.sel], e = K[n.id], l = [...new Set(croises.filter((x) => x.includes(n.id)).flat())].filter((x) => x !== n.id), todo = (n.tasks || []).filter((t) => !t.f).length, rac = n.id === 'r';
+  $('#pan').innerHTML = `<div class="petit doux rang">${pt(n.id)}${rac ? 'La racine' : lieu(n.id) || 'Branche'}</div>
+<h1 style="overflow-wrap:anywhere;font-size:29px">${esc(n.name)}</h1>
+${rac ? `<p>${e.length ? 'Toutes tes branches partent d’ici.' : 'Ton arbre est vide. Donne un nom à ta première branche, elle poussera dans le cerveau.'}</p>` : `<p style="overflow-wrap:anywhere">${n.note ? esc(n.note.replace(RE, '$1').slice(0, 170)) + (n.note.length > 170 ? '…' : '') : '<span class="doux">Pas encore de notes.</span>'}</p>${n.st || todo ? `<p class="petit doux">${[n.st ? STATUTS[n.st] : '', todo ? `${todo} à faire` : ''].filter(Boolean).join(', ')}</p>` : ''}<button class="p" data-a="ouvrir" data-id="${n.id}">Ouvrir la fiche</button>`}
+<form data-f="enfant" class="liste"><label for="enfant" class="petit doux">${rac ? 'Ajouter une branche' : 'Ajouter dans cette fiche'}</label><div class="rang" style="flex-wrap:nowrap"><input id="enfant" placeholder="Son nom" autocomplete="off" maxlength="120"><button>Ajouter</button></div></form>
+${e.length ? `<div class="liste"><p class="petit doux">${rac ? 'Branches' : 'Contient'}</p>${e.map((k) => bouton(k)).join('')}</div>` : ''}
+${l.length ? `<div class="liste"><p class="petit doux">Liée à</p>${l.map((k) => bouton(k, 'lien')).join('')}</div>` : ''}`;
+  $('#isole').hidden = rac && !ui.iso; $('#isole').textContent = ui.iso ? 'Tout afficher' : 'Isoler'; $('#isole').setAttribute('aria-pressed', !!ui.iso);
+  $('#tourne').textContent = ui.spin ? 'Arrêter' : 'Faire tourner';
+};
+const texte = (n) => {
+  const ligne = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[\[([^[\]]+)\]\]/g, (m, a) => { const brut = a.replace(/&(amp|lt|gt|quot|#39);/g, (x, c) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[c])), c = resout(brut, n.id); return c ? `<button data-a="ouvrir" data-id="${c.id}">${a}</button>` : `<button class="vide" data-a="creerlien" data-nom="${a}">${a}</button>`; });
+  let h = '', ul = false; const ferme = () => { if (ul) { h += '</ul>'; ul = false; } };
+  n.note.split('\n').forEach((s) => { let m; if ((m = s.match(/^\s*[-*]\s+(.*)/))) { if (!ul) { h += '<ul>'; ul = true; } h += `<li>${ligne(m[1])}</li>`; return; } ferme(); if ((m = s.match(/^(#{1,3})\s+(.*)/))) h += `<h2>${ligne(m[2])}</h2>`; else if (s.trim()) h += `<p>${ligne(s)}</p>`; }); ferme(); return h;
+};
+const tache = (n, t, avec) => `<div class="ligne"><button class="coche" data-a="cocher" data-id="${n.id}" data-t="${t.id}" aria-pressed="${!!t.f}" aria-label="${esc(t.n)}"><i>${t.f ? '✓' : ''}</i></button><span class="txt ${t.f ? 'fait' : ''}">${esc(t.n)}</span>${avec ? `<button class="n petit" data-a="ouvrir" data-id="${n.id}">${pt(n.id)} ${esc(n.name)}</button>` : `<button class="n" data-a="deltache" data-t="${t.id}" aria-label="Supprimer la tâche">✕</button>`}</div>`;
+const pages = {
+  fiche() {
+    const n = N[ui.sel], b = K[n.id], sort = liensDe(n.id), entre = db.nodes.filter((x) => x.id !== n.id && liensDe(x.id).includes(n.id)).map((x) => x.id), lire = ui.lire && n.note;
+    return `<div class="fiche"><div>
+<div class="rang"><button data-a="voir" data-id="${n.id}">Voir dans l’arbre</button><span class="petit doux">${lieu(n.id)}</span></div>
+<div><label class="sr" for="titre">Nom de la fiche</label><input id="titre" value="${esc(n.name)}" maxlength="120" autocomplete="off"></div>
+<div style="max-width:220px"><label class="sr" for="statut">Statut</label><select id="statut">${STATUTS.map((s, i) => `<option value="${i}" ${i === (n.st || 0) ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+<div class="rang" style="justify-content:space-between"><h2>Notes</h2><div class="rang">${lire ? '<button data-a="ecrire">Modifier</button>' : `<button data-a="insere">Insérer un lien</button><button data-a="lire">Terminé</button>`}</div></div>
+${lire ? `<div class="lu">${texte(n)}</div>` : `<div><label class="sr" for="note">Notes</label><textarea id="note" rows="7" placeholder="Écris ici. Tape [[ pour relier une autre fiche.">${esc(n.note)}</textarea><div id="aide" class="liste" style="margin-top:8px"></div></div>`}
+<div><h2>À faire</h2>${(n.tasks || []).map((t) => tache(n, t)).join('')}</div>
+<form class="rang" data-f="tache"><label class="sr" for="ntache">Nouvelle tâche</label><input id="ntache" placeholder="Nouvelle tâche" autocomplete="off" maxlength="300"><button>Ajouter</button></form>
+<div class="rang" style="justify-content:space-between"><h2>Photos</h2><button data-a="photo">Ajouter une photo</button></div>
+<div class="photos">${(n.photos || []).map((p, i) => `<button data-a="zoomphoto" data-p="${esc(p)}" aria-label="Photo ${i + 1}"><img data-p="${esc(p)}" alt=""></button>`).join('')}</div>
+</div><div>
+<div class="liste"><h2>Contient</h2>${b.map((k) => bouton(k)).join('')}<form class="rang" data-f="enfant"><label class="sr" for="enfant">Nouvelle fiche ici</label><input id="enfant" placeholder="Nouvelle fiche ici" autocomplete="off" maxlength="120"><button aria-label="Ajouter la fiche">+</button></form></div>
+<div class="liste"><h2>Liens</h2>${sort.map((k) => `<div class="rang" style="flex-wrap:nowrap"><button class="n" style="flex:1;text-align:left;border:1px dashed var(--fort);overflow-wrap:anywhere" data-a="ouvrir" data-id="${k}">${pt(k)} ${esc(N[k].name)}</button>${(n.links || []).includes(k) ? `<button class="n" data-a="delien" data-id="${k}" aria-label="Retirer le lien">✕</button>` : ''}</div>`).join('')}<button data-a="relier" style="justify-content:center;border:1px solid var(--fort)">Relier à une fiche</button></div>
+${entre.length ? `<div class="liste"><h2>Fiches qui en parlent</h2>${entre.map((k) => bouton(k, 'lien')).join('')}</div>` : ''}
+${n.p === 'r' ? `<div class="liste"><h2>Couleur</h2><div class="rang pal">${PAL.map((c, i) => `<button data-a="couleur" data-c="${c}" style="background:${c}" aria-label="Couleur ${i + 1}" aria-pressed="${n.c === c}"></button>`).join('')}</div></div>` : ''}
+<div class="rang"><button data-a="deplacer">Déplacer</button><button class="danger" data-a="supprimer">Supprimer</button></div>
+</div></div>`;
+  },
+  fiches() {
+    const l = []; const suis = (id, g) => { const e = K[id], f = ui.plies.has(id); l.push(`<div class="noeud" style="padding-left:${Math.min(g, 8) * 24}px">${e.length ? `<button class="pli" data-a="plier" data-id="${id}" aria-expanded="${!f}" aria-label="${f ? 'Déplier' : 'Replier'} ${esc(N[id].name)}">${f ? '▸' : '▾'}</button>` : '<span style="width:44px"></span>'}<button class="nom" data-a="ouvrir" data-id="${id}">${pt(id)}<span style="font-weight:${g ? 400 : 700}">${esc(N[id].name)}</span></button>${N[id].st ? `<span class="petit doux">${STATUTS[N[id].st]}</span>` : ''}</div>`); if (!f) e.forEach((k) => suis(k, g + 1)); };
+    K.r.forEach((k) => suis(k, 0));
+    return `<div class="col"><div class="rang" style="justify-content:space-between"><h1>Toutes les fiches</h1><button class="p" data-a="branche">Nouvelle branche</button></div>${l.length ? `<div>${l.join('')}</div>` : '<p class="doux">Aucune fiche pour l’instant. Commence par créer une branche.</p>'}</div>`;
+  },
+  idees() {
+    return `<div class="col"><h1>Boîte à idées</h1><form data-f="idee" class="liste"><label for="idee">Note ton idée, tu la rangeras après.</label><textarea id="idee" rows="2" placeholder="Ton idée"></textarea><button class="p" style="justify-content:center;background:var(--or)">Garder cette idée</button></form>
+<div>${db.ideas.map((i) => `<div class="ligne" style="padding:8px 0"><span class="txt" style="white-space:pre-wrap">${esc(i.n)}</span><button data-a="ranger" data-id="${esc(i.id)}">Ranger</button><button class="n" data-a="delidee" data-id="${esc(i.id)}" aria-label="Supprimer l’idée">✕</button></div>`).join('') || '<p class="doux">Rien à ranger.</p>'}</div></div>`;
+  },
+  taches() {
+    const t = db.nodes.flatMap((n) => (n.tasks || []).map((x) => [n, x])), r = t.filter((x) => !x[1].f), f = t.filter((x) => x[1].f);
+    return `<div class="col"><h1>À faire</h1><div>${r.map(([n, x]) => tache(n, x, 1)).join('') || '<p class="doux">Rien à faire. Les tâches ajoutées dans tes fiches apparaissent ici.</p>'}</div>${f.length ? `<button data-a="faites" style="align-self:flex-start" aria-expanded="${ui.faites}">${ui.faites ? 'Cacher' : 'Voir'} les tâches faites (${f.length})</button>${ui.faites ? `<div>${f.map(([n, x]) => tache(n, x, 1)).join('')}</div>` : ''}` : ''}</div>`;
+  },
+  reglages() {
+    const d = db.saved ? new Date(db.saved).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+    return `<div class="col"><h1>Sauvegarde</h1>
+<div class="bloc"><h2>${d ? `Dernière sauvegarde : ${d}` : 'Aucune sauvegarde pour l’instant'}</h2><p>Tout est enregistré sur cet appareil, et seulement ici. Si tu supprimes l’appli ou perds l’appareil, ce fichier est le seul moyen de tout retrouver.</p>${enRetard() ? '<p style="color:#ffb3a3">Des changements ont plus de 7 jours sans sauvegarde.</p>' : ''}<button class="p" data-a="sauver">Faire une sauvegarde</button></div>
+<div class="bloc"><h2>Restaurer</h2><p>Remet l’arbre dans l’état d’un fichier de sauvegarde. Ça remplace ce qui est dans l’appli.</p><button data-a="restaurer">Choisir un fichier</button></div>
+<div class="bloc"><h2>Exporter pour Obsidian</h2><p>Un dossier .zip avec une note par fiche, les liens et les photos.</p><button data-a="obsidian">Exporter</button></div>
+<div class="bloc"><h2>Repartir de zéro</h2><p>Efface toutes les fiches, idées et photos.</p><button class="danger" data-a="zero">Tout effacer</button></div>
+<p class="petit doux">${db.nodes.length - 1} fiche${db.nodes.length > 2 ? 's' : ''}, version 1.0</p></div>`;
+  }
+};
+const cachePhoto = new Map();
+const litPhoto = async (id) => { if (!cachePhoto.has(id)) cachePhoto.set(id, await tx('photos', 'readonly', (s) => s.get(id)).catch(() => null)); return cachePhoto.get(id); };
+const grandit = (t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; };
+const rendu = () => {
+  const a = ui.view === 'arbre'; $('#arbre').hidden = !a; $('#page').hidden = a;
+  document.querySelectorAll('#nav button').forEach((b) => { if (b.dataset.v === (ui.view === 'fiche' ? 'fiches' : ui.view)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (a) { $('#page').innerHTML = ''; panneau(); sale = true; return; }
+  $('#pan').innerHTML = '';
+  $('#page').innerHTML = pages[ui.view](); if ($('#note')) grandit($('#note'));
+  document.querySelectorAll('#page img[data-p]').forEach(async (i) => { const d = await litPhoto(i.dataset.p); if (d) i.src = d; });
+};
+const va = (v) => { if (v !== 'fiche' || ui.view !== 'fiche') $('#page').scrollTop = 0; ui.view = v; rendu(); };
+const ouvreFiche = (id) => { if (id === 'r') { ui.sel = 'r'; va('arbre'); return; } ui.sel = id; ui.lire = true; ui.view = 'fiche'; rendu(); $('#page').scrollTop = 0; };
+
+// ---------- Fenêtres ----------
+const dlg = $('#dlg'); let toastT = 0;
+const toast = (m, b, f) => { const t = $('#toast'); t.innerHTML = `<span>${esc(m)}</span>${b ? `<button>${esc(b)}</button>` : ''}`; t.style.paddingRight = b ? '' : '18px'; t.hidden = false; if (b) $('button', t).onclick = () => { t.hidden = true; f(); }; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, b ? 8000 : 4000); };
+const fenetre = (h) => { dlg.innerHTML = `<div>${h}</div>`; if (!dlg.open) dlg.showModal(); return dlg; };
+dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-ferme]')) dlg.close(); });
+const confirme = (titre, m, oui, f) => { fenetre(`<h2>${esc(titre)}</h2><p>${esc(m)}</p><div class="rang"><button class="danger" id="oui">${esc(oui)}</button><button data-ferme>Annuler</button></div>`); $('#oui').onclick = () => { dlg.close(); f(); }; };
+const choisis = (titre, garde, f, racine) => {
+  fenetre(`<h2>${esc(titre)}</h2><div><label class="sr" for="pq">Chercher une fiche</label><input id="pq" type="search" placeholder="Chercher une fiche" autocomplete="off"></div><div id="pl" class="liste"></div><button data-ferme>Annuler</button>`);
+  const l = () => { const q = plat($('#pq').value), r = db.nodes.filter((n) => (racine || n.id !== 'r') && garde(n) && plat(n.name).includes(q)); $('#pl').innerHTML = r.slice(0, 60).map((n) => `<button data-c="${n.id}">${pt(n.id)}<span>${n.id === 'r' ? 'Racine (en faire une branche)' : esc(n.name)}<br><span class="petit doux">${lieu(n.id)}</span></span></button>`).join('') || '<p class="doux">Aucune fiche trouvée.</p>'; };
+  $('#pq').oninput = l; l(); $('#pl').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { dlg.close(); f(N[b.dataset.c]); } };
+};
+// Un fichier prêt, puis un bouton : iOS n'ouvre le partage que sur un toucher direct
+const donne = (blob, nom, apres) => {
+  const f = new File([blob], nom, { type: blob.type });
+  fenetre(`<h2>Ton fichier est prêt</h2><p>Choisis « Enregistrer dans Fichiers » dans la fenêtre qui s’ouvre.</p><p class="petit doux">${esc(nom)}</p><div class="rang"><button class="p" id="ok">Enregistrer le fichier</button><button data-ferme>Annuler</button></div>`);
+  $('#ok').onclick = async () => {
+    const tactile = matchMedia('(pointer: coarse)').matches;
+    if (tactile && navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return; toast('Le partage n’a pas marché. Réessaie.'); return; } }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+    dlg.close(); if (apres) apres();
+  };
+};
+const jour = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+
+// ---------- Sauvegarde, restauration, Obsidian ----------
+const sauver = async () => {
+  const photos = {}; for (const id of new Set(db.nodes.flatMap((n) => n.photos || []))) { const d = await litPhoto(id); if (d) photos[id] = d; }
+  const vu = Date.now(); donne(new Blob([JSON.stringify({ app: 'racines', v: 1, date: new Date().toISOString(), nodes: db.nodes, ideas: db.ideas, photos })], { type: 'application/json' }), `racines-${jour()}.json`, () => { db.saved = vu; db.dirty = 0; ecris(); badge(); rendu(); toast('Sauvegarde faite'); });
+};
+const ID = /^[\w-]{1,40}$/;
+const nettoie = (d) => {
+  if (!d || d.app !== 'racines' || !Array.isArray(d.nodes)) throw new Error('format');
+  const txt = (s, n) => typeof s === 'string' ? s.slice(0, n) : '', vus = new Set(['r']), photos = {};
+  Object.entries(d.photos || {}).forEach(([k, v]) => { if (ID.test(k) && typeof v === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,[\w+/=]+$/.test(v)) photos[k] = v; });
+  const rac = d.nodes.find((n) => n && n.id === 'r'), nodes = [{ id: 'r', p: null, name: nomPropre(rac && rac.name || '') || 'Départ' }];
+  d.nodes.forEach((n) => { if (!n || !ID.test(n.id) || vus.has(n.id)) return; vus.add(n.id); nodes.push({ id: n.id, p: n.p, name: nomPropre(txt(n.name, 200)) || 'Sans nom', note: txt(n.note, 5e5), tasks: (Array.isArray(n.tasks) ? n.tasks : []).filter((t) => t && ID.test(t.id)).map((t) => ({ id: t.id, n: txt(t.n, 300), f: t.f ? 1 : 0 })), links: Array.isArray(n.links) ? n.links : [], photos: (Array.isArray(n.photos) ? n.photos : []).filter((p) => photos[p]), st: STATUTS[n.st] ? +n.st : 0, t: +n.t || Date.now(), ...(PAL.includes(n.c) ? { c: n.c } : {}) }); });
+  const par = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  nodes.forEach((n) => { if (n.id === 'r') return; if (!par[n.p] || n.p === n.id) n.p = 'r'; n.links = n.links.filter((l) => par[l] && l !== n.id && l !== 'r'); });
+  nodes.forEach((n) => { const s = new Set(); for (let x = n; x && x.id !== 'r'; x = par[x.p]) { if (s.has(x.id)) { x.p = 'r'; break; } s.add(x.id); } });
+  nodes.forEach((n, i) => { if (n.p === 'r' && !n.c) n.c = PAL[i % PAL.length]; });
+  const ideas = (Array.isArray(d.ideas) ? d.ideas : []).filter((i) => i && ID.test(i.id)).map((i) => ({ id: i.id, n: txt(i.n, 5000) }));
+  return { nodes, ideas, photos };
+};
+$('#fichier').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; let d; try { d = nettoie(JSON.parse(await f.text())); } catch (x) { toast('Ce fichier n’est pas une sauvegarde de Racines.'); return; }
+  confirme('Remplacer ton arbre ?', `Le fichier contient ${d.nodes.length - 1} fiches. Il remplacera les ${db.nodes.length - 1} fiches actuelles.`, 'Remplacer', async () => {
+    try { for (const [k, v] of Object.entries(d.photos)) await tx('photos', 'readwrite', (s) => s.put(v, k)); } catch (x) { toast('Pas assez de place pour les photos. Rien n’a été remplacé.'); return; }
+    cachePhoto.clear(); db = { v: 1, nodes: d.nodes, ideas: d.ideas, saved: db.saved, dirty: 0 }; ui.sel = 'r'; ui.iso = null; refais(); await ecris(); badge(); va('arbre'); toast('Arbre restauré');
+  });
+};
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const zip = (fichiers) => {
+  const te = new TextEncoder(), out = [], cen = []; let pos = 0; const d = new Date(), h = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, j = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+  const tete = (sig, champs) => { const b = new DataView(new ArrayBuffer(4 + champs.reduce((s, c) => s + c[0], 0))); b.setUint32(0, sig, true); let o = 4; champs.forEach(([t, v]) => { t === 2 ? b.setUint16(o, v, true) : b.setUint32(o, v, true); o += t; }); return new Uint8Array(b.buffer); };
+  fichiers.forEach(([nom, c]) => { const n = te.encode(nom), o = typeof c === 'string' ? te.encode(c) : c; let r = 0xFFFFFFFF; for (let i = 0; i < o.length; i++) r = CRC[(r ^ o[i]) & 255] ^ (r >>> 8); r = (r ^ 0xFFFFFFFF) >>> 0;
+    const com = [[2, 20], [2, 0x800], [2, 0], [2, h], [2, j], [4, r], [4, o.length], [4, o.length], [2, n.length], [2, 0]]; out.push(tete(0x04034b50, com), n, o); cen.push(tete(0x02014b50, [[2, 20], ...com, [2, 0], [2, 0], [2, 0], [4, 0], [4, pos]]), n); pos += 30 + n.length + o.length; });
+  const t = cen.reduce((s, b) => s + b.length, 0); return new Blob([...out, ...cen, tete(0x06054b50, [[2, 0], [2, 0], [2, fichiers.length], [2, fichiers.length], [4, t], [4, pos], [2, 0]])], { type: 'application/zip' });
+};
+const obsidian = async () => {
+  const nom = {}, pris = new Set(); db.nodes.forEach((n) => { const b = n.name.replace(/[\\/:*?"<>|#^]/g, '-').replace(/^\.+/, '').slice(0, 80).trim() || 'Sans nom'; let x = b, i = 2; while (pris.has(x.toLowerCase())) x = `${b} ${i++}`; pris.add(x.toLowerCase()); nom[n.id] = x; });
+  const f = [], ph = new Map();
+  for (const n of db.nodes) { for (const p of n.photos || []) { const d = await litPhoto(p); if (d) { const e = d.slice(11, d.indexOf(';')).replace('jpeg', 'jpg'); ph.set(p, `${p}.${e}`); f.push([`Photos/${p}.${e}`, Uint8Array.from(atob(d.split(',')[1]), (c) => c.charCodeAt(0))]); } }
+    const m = [`---`, ...(n.p ? [`parent: "[[${nom[n.p]}]]"`] : []), ...(n.st ? [`statut: ${STATUTS[n.st]}`] : []), `---`, '', String(n.note || '').replace(RE, (t, a) => { const r = resout(a, n.id); return r ? `[[${nom[r.id]}${nom[r.id] === a ? '' : '|' + a}]]` : t; })];
+    if ((n.tasks || []).length) m.push('', '## À faire', ...n.tasks.map((t) => `- [${t.f ? 'x' : ' '}] ${t.n}`)); if ((n.links || []).length) m.push('', '## Liens', ...n.links.map((l) => `- [[${nom[l]}]]`)); if (K[n.id].length) m.push('', '## Contient', ...K[n.id].map((k) => `- [[${nom[k]}]]`)); (n.photos || []).forEach((p) => { if (ph.has(p)) m.push('', `![[${ph.get(p)}]]`); });
+    f.push([[...chemin(n.id).slice(1, -1).map((x) => nom[x.id]), nom[n.id] + '.md'].join('/'), m.join('\n') + '\n']); }
+  if (db.ideas.length) f.push(['Boîte à idées.md', db.ideas.map((i) => `- ${i.n.replace(/\n/g, '\n  ')}`).join('\n') + '\n']);
+  donne(zip(f), `racines-obsidian-${jour()}.zip`);
+};
+
+// ---------- Photos ----------
+$('#photo').onchange = async (e) => {
+  const fs = [...e.target.files], n = N[ui.sel]; e.target.value = '';
+  for (const f of fs) { const u = URL.createObjectURL(f); try { const i = new Image(); i.src = u; await i.decode(); const k = Math.min(1, 1600 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); const d = c.toDataURL('image/jpeg', 0.82), id = uid(); await tx('photos', 'readwrite', (s) => s.put(d, id)); cachePhoto.set(id, d); (n.photos = n.photos || []).push(id); change(); } catch (x) { toast('Une photo n’a pas pu être ajoutée.'); } URL.revokeObjectURL(u); }
+  if (ui.view === 'fiche') rendu();
+};
+
+// ---------- Actions ----------
+const actions = {
+  branche() { ui.sel = 'r'; ui.spin = false; va('arbre'); $('#enfant').focus(); },
+  choisir(b) { const id = b.dataset.id; if (ui.view === 'fiche') return ouvreFiche(id); ui.sel = id; ui.spin = false; vise(id); $('#pan').scrollTop = 0; panneau(); },
+  ouvrir(b) { ouvreFiche(b.dataset.id); },
+  voir(b) { ui.sel = b.dataset.id; ui.spin = false; ui.iso = null; va('arbre'); vise(ui.sel); },
+  tourne() { ui.spin = !ui.spin; panneau(); }, plus() { zoome(1.25); }, moins() { zoome(0.8); },
+  isole() { const c = chemin(ui.sel)[1]; ui.iso = ui.iso || !c ? null : c.id; sale = true; panneau(); },
+  ecrire() { ui.lire = false; rendu(); $('#note').focus(); }, lire() { ui.lire = true; refais(); rendu(); },
+  creerlien(b) { const p = N[ui.sel].p, n = cree(p, b.dataset.nom); refais(); ouvreFiche(n.id); toast(`Fiche « ${n.name} » créée`); },
+  insere() { const t = $('#note'), a = t.selectionStart, z = t.selectionEnd; choisis('Quelle fiche citer ?', (n) => n.id !== ui.sel, (n) => { const T = $('#note'); T.setRangeText(`[[${n.name}]]`, a, z, 'end'); T.dispatchEvent(new Event('input', { bubbles: true })); T.focus(); }); },
+  suggere(b) { const t = $('#note'), a = t.selectionStart, d = t.value.lastIndexOf('[[', a - 1); if (d < 0) return; t.setRangeText(`[[${b.dataset.nom}]]`, d, a, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); t.focus(); },
+  relier() { const n = N[ui.sel], deja = liensDe(n.id); choisis('Relier à quelle fiche ?', (x) => x.id !== n.id && !deja.includes(x.id), (x) => { (n.links = n.links || []).push(x.id); change(); refais(); rendu(); }); },
+  delien(b) { const n = N[ui.sel]; n.links = n.links.filter((l) => l !== b.dataset.id); change(); refais(); rendu(); },
+  couleur(b) { N[ui.sel].c = b.dataset.c; change(); rendu(); },
+  deplacer() { const n = N[ui.sel], ex = new Set(descend(n.id)); choisis('Déplacer dans quelle fiche ?', (x) => !ex.has(x.id) && x.id !== n.p, (x) => { if (x.id === 'r') n.c = couleurLibre(); n.p = x.id; change(); refais(); rendu(); toast(x.id === 'r' ? 'C’est maintenant une branche' : `Déplacée dans « ${x.name} »`); }, true); },
+  supprimer() { const id = ui.sel, k = descend(id).length - 1; if (k) confirme(`Supprimer « ${N[id].name} » ?`, `Les ${k > 1 ? k + ' fiches qu’elle contient seront supprimées' : 'fiche qu’elle contient sera supprimée'} aussi.`.replace('Les fiche', 'La fiche'), 'Supprimer', () => supprime(id)); else supprime(id); },
+  cocher(b) { const t = N[b.dataset.id].tasks.find((x) => x.id === b.dataset.t); t.f = t.f ? 0 : 1; change(); rendu(); },
+  deltache(b) { const n = N[ui.sel]; n.tasks = n.tasks.filter((x) => x.id !== b.dataset.t); change(); rendu(); },
+  photo() { $('#photo').click(); },
+  async zoomphoto(b) { const p = b.dataset.p, d = await litPhoto(p); fenetre(`<img alt="Photo agrandie"><div class="rang"><button data-ferme>Fermer</button><button class="danger" id="dp">Supprimer la photo</button></div>`); if (d) $('img', dlg).src = d; $('#dp').onclick = () => { dlg.close(); const n = N[ui.sel]; n.photos = n.photos.filter((x) => x !== p); change(); rendu(); toast('Photo supprimée', 'Annuler', () => { n.photos.push(p); change(); rendu(); }); }; },
+  plier(b) { const i = b.dataset.id; ui.plies.has(i) ? ui.plies.delete(i) : ui.plies.add(i); rendu(); },
+  faites() { ui.faites = !ui.faites; rendu(); },
+  ranger(b) { const i = db.ideas.find((x) => x.id === b.dataset.id); choisis('Ranger dans quelle fiche ?', () => true, (p) => { const l = i.n.split('\n')[0], court = l.length > 60 ? l.slice(0, 59) + '…' : l; cree(p.id, court, { note: court === i.n ? '' : i.n }); db.ideas = db.ideas.filter((x) => x !== i); change(); refais(); rendu(); toast(p.id === 'r' ? 'Nouvelle branche créée' : `Rangée dans « ${p.name} »`); }, true); },
+  delidee(b) { const k = db.ideas.findIndex((x) => x.id === b.dataset.id), [i] = db.ideas.splice(k, 1); change(); rendu(); toast('Idée supprimée', 'Annuler', () => { db.ideas.splice(k, 0, i); change(); rendu(); }); },
+  sauver, obsidian, restaurer() { $('#fichier').click(); },
+  zero() { confirme('Tout effacer ?', 'Toutes tes fiches, idées et photos seront perdues. Fais une sauvegarde avant si tu veux pouvoir revenir en arrière.', 'Tout effacer', async () => { db = vide(); ui.sel = 'r'; ui.iso = null; refais(); await ecris(); try { await tx('photos', 'readwrite', (s) => s.clear()); } catch (e) { /* sans gravité */ } cachePhoto.clear(); badge(); va('arbre'); }); }
+};
+document.addEventListener('click', (e) => { const v = e.target.closest('[data-v]'); if (v) { va(v.dataset.v); return; } const b = e.target.closest('[data-a]'); if (b && actions[b.dataset.a]) actions[b.dataset.a](b); });
+const formes = {
+  enfant(v) { const n = cree(ui.sel, v); refais(); if (ui.view === 'arbre') { ui.spin = false; vise(n.id); } rendu(); $('#enfant').focus(); },
+  tache(v) { const n = N[ui.sel]; (n.tasks = n.tasks || []).push({ id: uid(), n: v, f: 0 }); change(); rendu(); $('#ntache').focus(); },
+  idee(v) { db.ideas.unshift({ id: uid(), n: v }); change(); rendu(); $('#idee').focus(); }
+};
+document.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target.dataset.f, c = $('input,textarea', e.target); if (!formes[f]) return; const v = c.value.trim(); if (v) formes[f](v); else c.focus(); });
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id === 'note') { N[ui.sel].note = t.value; N[ui.sel].t = Date.now(); change(); grandit(t); const m = t.value.slice(0, t.selectionStart).match(/\[\[([^[\]\n]*)$/); $('#aide').innerHTML = m ? db.nodes.filter((n) => n.id !== 'r' && n.id !== ui.sel && plat(n.name).includes(plat(m[1]))).slice(0, 5).map((n) => `<button data-a="suggere" data-nom="${esc(n.name)}">${pt(n.id)}<span>${esc(n.name)}</span></button>`).join('') : ''; }
+  if (t.id === 'idee') grandit(t);
+  if (t.id === 'q') { const r = chercheN(t.value); $('#trouve').hidden = !t.value.trim(); $('#trouve').innerHTML = r.slice(0, 6).map((n) => `<button data-r="${n.id}">${pt(n.id)}<span>${esc(n.name)}</span></button>`).join('') || '<p style="padding:12px 16px" class="doux">Aucune fiche trouvée.</p>'; sale = true; }
+});
+$('#trouve').onclick = (e) => { const b = e.target.closest('[data-r]'); if (!b) return; $('#q').value = ''; $('#trouve').hidden = true; ui.iso = null; actions.choisir({ dataset: { id: b.dataset.r } }); };
+document.addEventListener('change', (e) => { const n = N[ui.sel]; if (e.target.id === 'titre') { if (nomPropre(e.target.value)) renomme(n, e.target.value); e.target.value = n.name; } if (e.target.id === 'statut') { n.st = +e.target.value; change(); } });
+document.addEventListener('keydown', (e) => { if (e.target.id === 'titre' && e.key === 'Enter') e.target.blur(); if (e.target.id === 'q' && e.key === 'Escape') { e.target.value = ''; $('#trouve').hidden = true; sale = true; } });
+const quitte = () => { const t = $('#titre'); if (t && ui.view === 'fiche') renomme(N[ui.sel], t.value); if (minuteur) ecris(); };
+addEventListener('pagehide', quitte); document.addEventListener('visibilitychange', () => { if (document.hidden) quitte(); else sale = true; });
+
+// ---------- Démarrage ----------
+(async () => {
+  let souci = false;
+  try { base = await ouvre(); const d = await tx('etat', 'readonly', (s) => s.get('db')); if (d && Array.isArray(d.nodes)) db = { ...vide(), ...d };
+    const garde = new Set(db.nodes.flatMap((n) => n.photos || [])), cles = await tx('photos', 'readonly', (s) => s.getAllKeys()); for (const k of cles) if (!garde.has(k)) await tx('photos', 'readwrite', (s) => s.delete(k));
+  } catch (e) { souci = true; }
+  refais(); badge(); rendu(); taille(); requestAnimationFrame(boucle);
+  if (souci) toast('Stockage indisponible : ce que tu écris ne sera pas gardé.');
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
