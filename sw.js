@@ -1,5 +1,5 @@
 // Racines hors ligne : l'appli s'ouvre depuis l'appareil et se met à jour quand il y a Internet.
-const CACHE = 'racines-v1';
+const CACHE = 'racines-v2';
 const FICHIERS = ['./', 'index.html', 'manifest.json', 'icone.png'];
 
 self.addEventListener('install', (e) => {
@@ -14,10 +14,15 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const r = e.request;
   if (r.method !== 'GET' || !r.url.startsWith(self.registration.scope)) return;
-  const cle = r.mode === 'navigate' ? 'index.html' : r;
+  const url = new URL(r.url); url.search = url.hash = '';
+  const accueil = new URL('index.html', self.registration.scope).href;
+  // Seule la page d'accueil est rangée sous index.html : ouvrir icone.png ne doit pas la remplacer.
+  const cle = url.href === self.registration.scope ? accueil : url.href;
+  const connu = FICHIERS.some((f) => new URL(f, self.registration.scope).href === cle);
+  if (!connu) { if (r.mode === 'navigate') e.respondWith(fetch(r).catch(() => caches.match(accueil, { cacheName: CACHE }).then((p) => p || Response.error()))); return; }
   e.respondWith(caches.open(CACHE).then(async (c) => {
-    const garde = await c.match(cle, { ignoreSearch: true });
-    const neuf = fetch(r.url, { cache: 'no-cache' }).then(async (rep) => { if (rep.ok) await c.put(cle, rep.clone()); return rep; });
+    const garde = await c.match(cle);
+    const neuf = fetch(url.href, { cache: 'no-cache' }).then(async (rep) => { if (rep.ok) await c.put(cle, rep.clone()); return rep; });
     if (!garde) return neuf;
     e.waitUntil(neuf.catch(() => {}));
     return garde;

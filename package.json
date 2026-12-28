@@ -1,0 +1,6 @@
+{
+  "name": "racines",
+  "private": true,
+  "scripts": { "test": "node --test tests/racines.test.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}
