@@ -77,6 +77,15 @@ form.rang{flex-wrap:nowrap}
 dialog{width:min(520px,calc(100vw - 32px));max-height:min(80vh,680px);padding:24px;border:0;border-radius:18px;background:var(--pan);color:var(--encre);overflow-y:auto}
 dialog::backdrop{background:rgba(6,12,10,.7)}
 dialog>div{display:flex;flex-direction:column;gap:16px}dialog img{width:100%;border-radius:10px}
+a.doc,button.doc{flex:1;display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border:0;border-radius:12px;background:var(--pan);color:inherit;text-decoration:none;text-align:left;overflow-wrap:anywhere}
+#pan .doc{background:var(--fond)}
+.doc svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--or);stroke-width:1.8}
+#lecteur{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;background:var(--nuit);overflow:hidden}
+#lecteur>div{height:100%;gap:0}
+#lecteur header{flex:none;display:flex;align-items:center;gap:8px;padding:calc(8px + var(--st)) calc(12px + var(--sr)) 8px calc(12px + var(--sl));background:var(--pan)}
+#lecteur h2{flex:1;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#feuilles{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 12px calc(12px + var(--sb))}
+#feuilles .feuille{margin:0 auto 12px;background:#fff}#feuilles canvas{display:block;width:100%;height:100%}
 #toast{position:fixed;left:50%;bottom:calc(26px + var(--sb));transform:translateX(-50%);z-index:9;max-width:calc(100vw - 32px);padding:6px 8px 6px 18px;min-height:52px;border-radius:14px;background:var(--encre);color:var(--fond);display:flex;align-items:center;gap:12px}
 #toast button{border:0;font-weight:700;color:#205040}
 @media(max-width:820px){.fiche{grid-template-columns:minmax(0,1fr)}#pan{width:280px}}
@@ -103,9 +112,11 @@ dialog>div{display:flex;flex-direction:column;gap:16px}dialog img{width:100%;bor
 </section>
 <main id="page" hidden></main>
 <dialog id="dlg"></dialog>
+<dialog id="lecteur" aria-labelledby="lnom"><div><header><button id="lferme">Fermer</button><h2 id="lnom"></h2><span class="petit doux" id="lpage"></span><button id="lmoins" aria-label="Dézoomer">−</button><button id="lplus" aria-label="Zoomer">+</button></header><div id="feuilles" tabindex="0"></div></div></dialog>
 <dialog id="panne" aria-labelledby="pannet"><div><h2 id="pannet">Impossible de lire tes données</h2><p>L’appareil n’a pas réussi à ouvrir ton arbre. Rien n’a été effacé ni modifié. Réessaie, ou ferme l’appli puis rouvre-la.</p><button class="p" id="reessaie">Réessayer</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<input id="fichier" type="file" accept=".json,application/json" hidden>
+<input id="fichier" type="file" accept=".zip,.json,application/zip,application/json" hidden>
+<input id="pdf" type="file" accept=".pdf,application/pdf" multiple hidden>
 <input id="photo" type="file" accept="image/*" multiple hidden>
 <script>
 'use strict';
@@ -149,7 +160,7 @@ const fusionObjet = (s, m, e) => {
   const out = { ...e }; s = s || {};
   new Set([...Object.keys(m), ...Object.keys(s)]).forEach((k) => {
     if (pareil(m[k], s[k])) return;
-    if (['tasks', 'links', 'photos', 'q'].includes(k)) out[k] = fusionListe(s[k] || [], m[k] || [], e[k] || [], (x) => (typeof x === 'string' ? x : x.id), (a, b, c) => (typeof b === 'string' ? b : fusionObjet(a, b, c)));
+    if (['tasks', 'links', 'photos', 'q', 'docs'].includes(k)) out[k] = fusionListe(s[k] || [], m[k] || [], e[k] || [], (x) => (typeof x === 'string' ? x : x.id), (a, b, c) => (typeof b === 'string' ? b : fusionObjet(a, b, c)));
     else if (m[k] === undefined) delete out[k]; else out[k] = m[k];
   });
   return out;
@@ -254,7 +265,16 @@ const supprime = (id) => {
     verifie(); ui.sel = id; change(); refais(); rendu();
   });
 };
-const chercheN = (q) => { const m = plat(q); return m ? db.nodes.filter((n) => n.id !== 'r' && (plat(n.name).includes(m) || plat(n.note || '').includes(m))).sort((a, b) => plat(b.name).includes(m) - plat(a.name).includes(m)) : []; };
+// Documents d'une fiche : { id, n, u } pour un lien, { id, n, f: 1, s } pour un PDF gardé dans l'appli
+const adresse = (brut) => {
+  const t = String(brut).trim(), m = t.match(/https?:\/\/\S+/i), v = m ? m[0] : /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(t) ? 'https://' + t : '';
+  try { const u = new URL(v); return /^https?:$/.test(u.protocol) && u.href.length <= 4000 ? u.href : ''; } catch (e) { return ''; }
+};
+const genre = (d) => { if (d.f) return `PDF, ${d.s > 1e6 ? (d.s / 1e6).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(d.s / 1e3)) + ' ko'}`; const u = new URL(d.u), m = /(^|\.)icloud\.com$/.test(u.hostname) && u.pathname.match(/^\/(pages|numbers|keynote)\//); return m ? m[1][0].toUpperCase() + m[1].slice(1) : u.hostname.replace(/^www\./, ''); };
+// Les liens iCloud finissent par le nom du document : …#Mon_exposé
+const nomDuLien = (u) => { try { const x = new URL(u), h = /(^|\.)icloud\.com$/.test(x.hostname) ? decodeURIComponent(x.hash.slice(1)).replace(/_/g, ' ').trim() : ''; return h.slice(0, 120); } catch (e) { return ''; } };
+const fichiersDe = (n) => [...(n.photos || []), ...(n.docs || []).filter((d) => d.f).map((d) => d.id)];
+const chercheN = (q) => { const m = plat(q); return m ? db.nodes.filter((n) => n.id !== 'r' && (plat(n.name).includes(m) || plat(n.note || '').includes(m) || (n.docs || []).some((d) => plat(d.n).includes(m)))).sort((a, b) => plat(b.name).includes(m) - plat(a.name).includes(m)) : []; };
 
 // ---------- Arbre-cerveau 3D ----------
 const CY = -85, BX = 250, BY = 200, BZ = 305;
@@ -369,6 +389,7 @@ const panneau = () => {
   $('#pan').innerHTML = `<div class="petit doux rang">${pt(n.id)}${rac ? 'La racine' : n.q ? `Rangée à ${parents(n).length} endroits` : lieu(n.id) || 'Branche'}</div>
 <h1 style="overflow-wrap:anywhere;font-size:29px">${esc(n.name)}</h1>
 ${rac ? `<p>${e.length ? 'Toutes tes branches partent d’ici.' : 'Ton arbre est vide. Donne un nom à ta première branche, elle poussera dans le cerveau.'}</p>` : `<p style="overflow-wrap:anywhere">${n.note ? esc(n.note.replace(RE, '$1').slice(0, 170)) + (n.note.length > 170 ? '…' : '') : '<span class="doux">Pas encore de notes.</span>'}</p>${n.st || todo ? `<p class="petit doux">${[n.st ? STATUTS[n.st] : '', todo ? `${todo} à faire` : ''].filter(Boolean).join(', ')}</p>` : ''}<button class="p" data-a="ouvrir" data-id="${n.id}">Ouvrir la fiche</button>`}
+${(n.docs || []).length ? `<div class="liste"><p class="petit doux">Documents</p>${n.docs.map((d) => doc(n, d)).join('')}</div>` : ''}
 <form data-f="enfant" class="liste"><label for="enfant" class="petit doux">${rac ? 'Ajouter une branche' : 'Ajouter dans cette fiche'}</label><div class="rang" style="flex-wrap:nowrap"><input id="enfant" placeholder="Son nom" autocomplete="off" maxlength="120"><button>Ajouter</button></div></form>
 ${n.q ? `<div class="liste"><p class="petit doux">Rangée dans</p>${parents(n).map((k) => bouton(k)).join('')}</div>` : ''}
 ${e.length ? `<div class="liste"><p class="petit doux">${rac ? 'Branches' : 'Contient'}</p>${e.map((k) => bouton(k)).join('')}</div>` : ''}
@@ -376,6 +397,9 @@ ${l.length ? `<div class="liste"><p class="petit doux">Liée à</p>${l.map((k) =
   $('#isole').hidden = rac && !ui.iso; $('#isole').textContent = ui.iso ? 'Tout afficher' : 'Isoler'; $('#isole').setAttribute('aria-pressed', !!ui.iso);
   $('#tourne').textContent = ui.spin ? 'Arrêter' : 'Faire tourner';
 };
+const ICONES = { lien: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>', pdf: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"/></svg>' };
+// Un vrai lien, touché directement : c'est ce qui permet à l'iPad d'ouvrir Pages, Numbers ou Keynote
+const doc = (n, d) => { const t = `${d.f ? ICONES.pdf : ICONES.lien}<span>${esc(d.n)}<br><span class="petit doux">${esc(genre(d))}</span></span>`; return d.f ? `<button class="doc" data-a="lirepdf" data-id="${n.id}" data-d="${d.id}">${t}</button>` : `<a class="doc" href="${esc(d.u)}" target="_blank" rel="noopener noreferrer">${t}</a>`; };
 const texte = (n) => {
   const ligne = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[\[([^[\]]+)\]\]/g, (m, a) => { const brut = a.replace(/&(amp|lt|gt|quot|#39);/g, (x, c) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[c])), c = resout(brut, n.id); return c ? `<button data-a="ouvrir" data-id="${c.id}">${a}</button>` : `<button class="vide" data-a="creerlien" data-nom="${a}">${a}</button>`; });
   let h = '', ul = false; const ferme = () => { if (ul) { h += '</ul>'; ul = false; } };
@@ -391,6 +415,8 @@ const pages = {
 <div style="max-width:220px"><label class="sr" for="statut">Statut</label><select id="statut">${STATUTS.map((s, i) => `<option value="${i}" ${i === (n.st || 0) ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
 <div class="rang" style="justify-content:space-between"><h2>Notes</h2><div class="rang">${lire ? '<button data-a="ecrire">Modifier</button>' : `<button data-a="insere">Insérer un lien</button><button data-a="lire">Terminé</button>`}</div></div>
 ${lire ? `<div class="lu">${texte(n)}</div>` : `<div><label class="sr" for="note">Notes</label><textarea id="note" rows="7" placeholder="Écris ici. Tape [[ pour relier une autre fiche.">${esc(n.note)}</textarea><div id="aide" class="liste" style="margin-top:8px"></div></div>`}
+<div class="rang" style="justify-content:space-between"><h2>Documents</h2><div class="rang"><button data-a="lien">Ajouter un lien</button><button data-a="pdf">Ajouter un PDF</button></div></div>
+${(n.docs || []).length ? `<div class="liste">${n.docs.map((d) => `<div class="rang" style="flex-wrap:nowrap">${doc(n, d)}<button class="n" data-a="regledoc" data-d="${d.id}" aria-label="Modifier ${esc(d.n)}">•••</button></div>`).join('')}</div>` : ''}
 <div><h2>À faire</h2>${(n.tasks || []).map((t) => tache(n, t)).join('')}</div>
 <form class="rang" data-f="tache"><label class="sr" for="ntache">Nouvelle tâche</label><input id="ntache" placeholder="Nouvelle tâche" autocomplete="off" maxlength="300"><button>Ajouter</button></form>
 <div class="rang" style="justify-content:space-between"><h2>Photos</h2><button data-a="photo">Ajouter une photo</button></div>
@@ -425,12 +451,12 @@ ${n.p === 'r' ? `<div class="liste"><h2>Couleur</h2><div class="rang pal">${PAL.
   reglages() {
     const d = db.saved ? new Date(db.saved).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
     return `<div class="col"><h1>Sauvegarde</h1>
-<div class="bloc"><h2>${d ? `Dernière sauvegarde : ${d}` : 'Aucune sauvegarde pour l’instant'}</h2><p>Tout est enregistré sur cet appareil, et seulement ici. Si tu supprimes l’appli ou perds l’appareil, ce fichier est le seul moyen de tout retrouver.</p>${enRetard() ? '<p style="color:#ffb3a3">Des changements ont plus de 7 jours sans sauvegarde.</p>' : ''}<button class="p" data-a="sauver">Faire une sauvegarde</button></div>
-<div class="bloc"><h2>Restaurer</h2><p>Remet l’arbre dans l’état d’un fichier de sauvegarde. Ça remplace ce qui est dans l’appli.</p><button data-a="restaurer">Choisir un fichier</button></div>
+<div class="bloc"><h2>${d ? `Dernière sauvegarde : ${d}` : 'Aucune sauvegarde pour l’instant'}</h2><p>Tout est enregistré sur cet appareil, et seulement ici. Si tu supprimes l’appli ou perds l’appareil, ce fichier est le seul moyen de tout retrouver.</p><p>Les photos et les PDF sont dedans. Pour Pages, Numbers et Keynote, seul le lien est gardé : les documents, eux, restent dans iCloud.</p>${enRetard() ? '<p style="color:#ffb3a3">Des changements ont plus de 7 jours sans sauvegarde.</p>' : ''}<button class="p" data-a="sauver">Faire une sauvegarde</button></div>
+<div class="bloc"><h2>Restaurer</h2><p>Choisis le fichier .zip (ou .json pour une ancienne sauvegarde). Remet l’arbre dans l’état d’un fichier de sauvegarde. Ça remplace ce qui est dans l’appli.</p><button data-a="restaurer">Choisir un fichier</button></div>
 ${db.abime ? '<div class="bloc"><h2>Données réparées</h2><p>Des données étaient abîmées au démarrage. L’appli a récupéré ce qu’elle pouvait et a gardé une copie de l’original.</p><button data-a="brut">Enregistrer la copie d’origine</button></div>' : ''}
-<div class="bloc"><h2>Exporter pour Obsidian</h2><p>Un dossier .zip avec une note par fiche, les liens et les photos.</p><button data-a="obsidian">Exporter</button></div>
-<div class="bloc"><h2>Repartir de zéro</h2><p>Efface toutes les fiches, idées et photos.</p><button class="danger" data-a="zero">Tout effacer</button></div>
-<p class="petit doux">${db.nodes.length - 1} fiche${db.nodes.length > 2 ? 's' : ''}, version 1.2</p></div>`;
+<div class="bloc"><h2>Exporter pour Obsidian</h2><p>Un dossier .zip avec une note par fiche, les liens, les photos et les PDF.</p><button data-a="obsidian">Exporter</button></div>
+<div class="bloc"><h2>Repartir de zéro</h2><p>Efface toutes les fiches, idées, photos et PDF.</p><button class="danger" data-a="zero">Tout effacer</button></div>
+<p class="petit doux">${db.nodes.length - 1} fiche${db.nodes.length > 2 ? 's' : ''}, version 1.3</p></div>`;
   }
 };
 const cachePhoto = new Map();
@@ -462,7 +488,7 @@ const choisis = (titre, garde, f, racine) => {
 // Un fichier prêt, puis un bouton : iOS n'ouvre le partage que sur un toucher direct
 const donne = (blob, nom, apres, alerte = '') => {
   const f = new File([blob], nom, { type: blob.type });
-  fenetre(`<h2>Ton fichier est prêt</h2><p>Choisis « Enregistrer dans Fichiers » dans la fenêtre qui s’ouvre.</p><p class="petit doux">${esc(nom)}</p>${alerte ? `<p style="color:#ffb3a3">${esc(alerte)}</p>` : ''}<div class="rang"><button class="p" id="ok">Enregistrer le fichier</button><button data-ferme>Annuler</button></div>`);
+  fenetre(`<h2>Ton fichier est prêt</h2><p>Choisis « Enregistrer dans Fichiers », ou l’appli de ton choix, dans la fenêtre qui s’ouvre.</p><p class="petit doux">${esc(nom)}</p>${alerte ? `<p style="color:#ffb3a3">${esc(alerte)}</p>` : ''}<div class="rang"><button class="p" id="ok">Enregistrer le fichier</button><button data-ferme>Annuler</button></div>`);
   $('#ok').onclick = async () => {
     const tactile = matchMedia('(pointer: coarse)').matches; let partage = false;
     // Chrome sur Android annonce savoir partager, puis refuse les .json et .zip : dans ce cas on télécharge
@@ -474,18 +500,22 @@ const donne = (blob, nom, apres, alerte = '') => {
 const jour = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 
 // ---------- Sauvegarde, restauration, Obsidian ----------
-const sansPhotos = (k) => k ? `${k > 1 ? k + ' photos sont illisibles et ne seront' : 'Une photo est illisible et ne sera'} pas dans ce fichier.` : '';
+const illisibles = (k) => k ? `${k > 1 ? k + ' fichiers (photos ou PDF) sont illisibles et ne seront' : 'Un fichier (photo ou PDF) est illisible et ne sera'} pas dans la sauvegarde.` : '';
 const sauver = async () => {
-  let manque = 0; const photos = {}; for (const id of new Set(db.nodes.flatMap((n) => n.photos || []))) { const d = await litPhoto(id); if (d) photos[id] = d; else manque++; }
-  const vu = Date.now(); donne(new Blob([JSON.stringify({ app: 'racines', v: 1, date: new Date().toISOString(), nodes: db.nodes, ideas: db.ideas, photos })], { type: 'application/json' }), `racines-${jour()}.json`, () => { db.saved = vu; if (!manque) db.dirty = 0; ecris(); badge(); rendu(); toast(manque ? `Sauvegarde faite, mais sans ${manque > 1 ? manque + ' photos illisibles' : 'une photo illisible'}.` : 'Sauvegarde faite'); }, sansPhotos(manque));
+  let manque = 0; const z = archive(), vu = Date.now(), nodes = JSON.parse(JSON.stringify(db.nodes)), ideas = JSON.parse(JSON.stringify(db.ideas));
+  z.ajoute('racines.json', JSON.stringify({ app: 'racines', v: 2, date: new Date().toISOString(), nodes, ideas }));
+  for (const id of new Set(nodes.flatMap((n) => n.photos || []))) { const d = await litPhoto(id); if (d) z.ajoute(`photos/${id}.${extension(d)}`, octets(d)); else manque++; }
+  for (const id of new Set(nodes.flatMap((n) => (n.docs || []).filter((d) => d.f).map((d) => d.id)))) { const d = await litPdf(id); if (d) z.ajoute(`pdf/${id}.pdf`, d); else manque++; }
+  donne(z.fin(), `racines-${jour()}.zip`, () => { db.saved = vu; if (!manque) db.dirty = 0; ecris(); badge(); rendu(); toast(manque ? `Sauvegarde faite, mais sans ${manque > 1 ? manque + ' fichiers illisibles' : 'un fichier illisible'}.` : 'Sauvegarde faite'); }, illisibles(manque));
 };
 const ID = /^[\w-]{1,40}$/;
 const okId = (s) => typeof s === 'string' && ID.test(s);
 const txt = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
+const docsPropres = (l) => l.filter((d) => d && okId(d.id) && (d.f || adresse(typeof d.u === 'string' ? d.u : ''))).map((d) => ({ id: d.id, n: txt(d.n, 120) || 'Sans nom', ...(d.f ? { f: 1, s: +d.s || 0 } : { u: adresse(d.u) }) }));
 // Rend une liste de fiches toujours utilisable : une racine, des parents qui existent, pas de boucle
 const assainit = (brut) => {
   const vus = new Set(['r']), rac = brut.find((n) => n && n.id === 'r'), nodes = [{ id: 'r', p: null, name: nomPropre(rac && rac.name || '') || 'Départ' }];
-  brut.forEach((n) => { if (!n || !okId(n.id) || vus.has(n.id)) return; vus.add(n.id); nodes.push({ id: n.id, p: n.p, name: nomPropre(txt(n.name, 200)) || 'Sans nom', note: txt(n.note, 5e5), q: Array.isArray(n.q) ? n.q : [], tasks: (Array.isArray(n.tasks) ? n.tasks : []).filter((t) => t && okId(t.id)).map((t) => ({ id: t.id, n: txt(t.n, 300), f: t.f ? 1 : 0 })), links: Array.isArray(n.links) ? n.links : [], photos: (Array.isArray(n.photos) ? n.photos : []).filter(okId), st: Number.isInteger(+n.st) && STATUTS[+n.st] ? +n.st : 0, t: +n.t || Date.now(), ...(PAL.includes(n.c) ? { c: n.c } : {}) }); });
+  brut.forEach((n) => { if (!n || !okId(n.id) || vus.has(n.id)) return; vus.add(n.id); nodes.push({ id: n.id, p: n.p, name: nomPropre(txt(n.name, 200)) || 'Sans nom', note: txt(n.note, 5e5), q: Array.isArray(n.q) ? n.q : [], tasks: (Array.isArray(n.tasks) ? n.tasks : []).filter((t) => t && okId(t.id)).map((t) => ({ id: t.id, n: txt(t.n, 300), f: t.f ? 1 : 0 })), links: Array.isArray(n.links) ? n.links : [], photos: (Array.isArray(n.photos) ? n.photos : []).filter(okId), ...(Array.isArray(n.docs) && n.docs.length ? { docs: docsPropres(n.docs) } : {}), st: Number.isInteger(+n.st) && STATUTS[+n.st] ? +n.st : 0, t: +n.t || Date.now(), ...(PAL.includes(n.c) ? { c: n.c } : {}) }); });
   const par = new Map(nodes.map((n) => [n.id, n]));
   nodes.forEach((n) => { if (n.id === 'r') return; if (!par.has(n.p) || n.p === n.id) n.p = 'r'; n.links = n.links.filter((l) => par.has(l) && l !== n.id && l !== 'r'); });
   nodes.forEach((n) => { const s = new Set(); for (let x = n; x && x.id !== 'r'; x = par.get(x.p)) { if (s.has(x.id)) { x.p = 'r'; break; } s.add(x.id); } });
@@ -503,41 +533,76 @@ const ideesPropres = (l) => (Array.isArray(l) ? l : []).filter((i) => i && okId(
 const sain = (d) => {
   if (!Array.isArray(d.nodes) || !Array.isArray(d.ideas) || ideesPropres(d.ideas).length !== d.ideas.length) return false;
   const c = assainit(d.nodes), m = new Map(c.map((n) => [n.id, n]));
-  return c.length === d.nodes.length && d.nodes.every((n) => { const x = n && m.get(n.id); return x && (n.id === 'r' ? !n.p : x.p === n.p) && typeof n.name === 'string' && (n.note === undefined || typeof n.note === 'string') && ['tasks', 'links', 'photos', 'q'].every((k) => n[k] === undefined || Array.isArray(n[k])) && (n.tasks || []).length === (x.tasks || []).length && (n.q || []).length === (x.q || []).length; });
+  return c.length === d.nodes.length && d.nodes.every((n) => { const x = n && m.get(n.id); return x && (n.id === 'r' ? !n.p : x.p === n.p) && typeof n.name === 'string' && (n.note === undefined || typeof n.note === 'string') && ['tasks', 'links', 'photos', 'q', 'docs'].every((k) => n[k] === undefined || Array.isArray(n[k])) && (n.tasks || []).length === (x.tasks || []).length && (n.q || []).length === (x.q || []).length && (n.docs || []).length === (x.docs || []).length; });
 };
-const nettoie = (d) => {
+// Rend { nodes, ideas, binaires } ; binaires : id → fonction qui lit la photo ou le PDF au moment de l'enregistrer
+const nettoie = (d, binaires = new Map()) => {
   if (!d || d.app !== 'racines' || !Array.isArray(d.nodes)) throw new Error('format');
-  const photos = Object.create(null);
-  Object.entries(d.photos || {}).forEach(([k, v]) => { if (ID.test(k) && typeof v === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,[\w+/=]+$/.test(v)) photos[k] = v; });
-  const nodes = assainit(d.nodes); nodes.forEach((n) => { if (n.photos) n.photos = n.photos.filter((p) => photos[p]); });
-  return { nodes, ideas: ideesPropres(d.ideas), photos };
+  Object.entries(d.photos || {}).forEach(([k, v]) => { if (ID.test(k) && typeof v === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,[\w+/=]+$/.test(v)) binaires.set(k, async () => v); });
+  const nodes = assainit(d.nodes); nodes.forEach((n) => { if (n.photos) n.photos = n.photos.filter((p) => binaires.has(p)); if (n.docs) { n.docs = n.docs.filter((x) => !x.f || binaires.has(x.id)); if (!n.docs.length) delete n.docs; } });
+  return { nodes, ideas: ideesPropres(d.ideas), binaires };
+};
+const enDataURL = (o, type) => new Promise((ok, non) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = () => non(l.error); l.readAsDataURL(new Blob([o], { type })); });
+const lisSauvegarde = async (f) => {
+  const tete = new Uint8Array(await f.slice(0, 2).arrayBuffer()); if (tete[0] !== 0x50 || tete[1] !== 0x4B) return nettoie(JSON.parse(await f.text()));
+  const z = await lisZip(f), b = new Map(); if (!z.has('racines.json')) throw new Error('format');
+  z.forEach((lit, nom) => { const m = nom.match(/^(?:photos\/([\w-]{1,40})\.(jpg|png|webp|gif)|pdf\/([\w-]{1,40})\.pdf)$/); if (!m) return; if (m[3]) b.set(m[3], async () => (await lit()).buffer); else b.set(m[1], async () => enDataURL(await lit(), 'image/' + m[2].replace('jpg', 'jpeg'))); });
+  return nettoie(JSON.parse(new TextDecoder().decode(await z.get('racines.json')())), b);
 };
 $('#fichier').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return; let d; try { d = nettoie(JSON.parse(await f.text())); } catch (x) { toast('Ce fichier n’est pas une sauvegarde de Racines.'); return; }
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; let d; try { d = await lisSauvegarde(f); } catch (x) { toast('Ce fichier n’est pas une sauvegarde de Racines, ou il est abîmé.'); return; }
   confirme('Remplacer ton arbre ?', `Le fichier contient ${d.nodes.length - 1} fiches. Il remplacera les ${db.nodes.length - 1} fiches actuelles.`, 'Remplacer', async () => {
-    try { for (const [k, v] of Object.entries(d.photos)) await tx('photos', 'readwrite', (s) => s.put(v, k)); } catch (x) { toast('Pas assez de place pour les photos. Rien n’a été remplacé.'); return; }
+    for (const k of new Set(d.nodes.flatMap(fichiersDe))) {
+      let v; try { v = await d.binaires.get(k)(); } catch (x) { toast('Une photo ou un PDF de cette sauvegarde est abîmé. Rien n’a été remplacé.'); return; }
+      try { await tx('photos', 'readwrite', (s) => s.put(v, k)); } catch (x) { toast('Pas assez de place pour les photos et les PDF. Rien n’a été remplacé.'); return; }
+    }
     const avant = db; db = { v: 1, nodes: d.nodes, ideas: d.ideas, saved: db.saved, dirty: 0, rev: db.rev };
     if (!await ecris(true)) { db = avant; refais(); badge(); rendu(); toast('L’enregistrement a échoué. Rien n’a été remplacé.'); return; }
     cachePhoto.clear(); ui.sel = 'r'; ui.iso = null; refais(); badge(); va('arbre'); toast('Arbre restauré');
   });
 };
 const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
-const zip = (fichiers) => {
-  const te = new TextEncoder(), out = [], cen = []; let pos = 0; const d = new Date(), h = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, j = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+// Chaque fichier devient tout de suite un Blob : la mémoire ne contient jamais toutes les photos et tous les PDF à la fois
+const crc = (o) => { let r = 0xFFFFFFFF; for (let i = 0; i < o.length; i++) r = CRC[(r ^ o[i]) & 255] ^ (r >>> 8); return (r ^ 0xFFFFFFFF) >>> 0; };
+const archive = () => {
+  const te = new TextEncoder(), out = [], cen = []; let pos = 0, nb = 0; const d = new Date(), h = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, j = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
   const tete = (sig, champs) => { const b = new DataView(new ArrayBuffer(4 + champs.reduce((s, c) => s + c[0], 0))); b.setUint32(0, sig, true); let o = 4; champs.forEach(([t, v]) => { t === 2 ? b.setUint16(o, v, true) : b.setUint32(o, v, true); o += t; }); return new Uint8Array(b.buffer); };
-  fichiers.forEach(([nom, c]) => { const n = te.encode(nom), o = typeof c === 'string' ? te.encode(c) : c; let r = 0xFFFFFFFF; for (let i = 0; i < o.length; i++) r = CRC[(r ^ o[i]) & 255] ^ (r >>> 8); r = (r ^ 0xFFFFFFFF) >>> 0;
-    const com = [[2, 20], [2, 0x800], [2, 0], [2, h], [2, j], [4, r], [4, o.length], [4, o.length], [2, n.length], [2, 0]]; out.push(tete(0x04034b50, com), n, o); cen.push(tete(0x02014b50, [[2, 20], ...com, [2, 0], [2, 0], [2, 0], [4, 0], [4, pos]]), n); pos += 30 + n.length + o.length; });
-  const t = cen.reduce((s, b) => s + b.length, 0); return new Blob([...out, ...cen, tete(0x06054b50, [[2, 0], [2, 0], [2, fichiers.length], [2, fichiers.length], [4, t], [4, pos], [2, 0]])], { type: 'application/zip' });
+  return {
+    ajoute(nom, c) {
+      const n = te.encode(nom), o = typeof c === 'string' ? te.encode(c) : c, com = [[2, 20], [2, 0x800], [2, 0], [2, h], [2, j], [4, crc(o)], [4, o.length], [4, o.length], [2, n.length], [2, 0]];
+      out.push(new Blob([tete(0x04034b50, com), n, o])); cen.push(tete(0x02014b50, [[2, 20], ...com, [2, 0], [2, 0], [2, 0], [4, 0], [4, pos]]), n); pos += 30 + n.length + o.length; nb++;
+    },
+    fin() { const t = cen.reduce((s, b) => s + b.length, 0); return new Blob([...out, ...cen, tete(0x06054b50, [[2, 0], [2, 0], [2, nb], [2, nb], [4, t], [4, pos], [2, 0]])], { type: 'application/zip' }); }
+  };
 };
+// Lit une archive faite par Racines (fichiers non compressés) sans la charger en entier
+const lisZip = async (blob) => {
+  const oct = async (a, b) => new Uint8Array(await blob.slice(a, b).arrayBuffer()), vue = (u) => new DataView(u.buffer);
+  const debut = Math.max(0, blob.size - 65557), q = await oct(debut, blob.size), vq = vue(q); let e = q.length - 22; while (e >= 0 && vq.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('zip');
+  const nb = vq.getUint16(e + 10, true), t = vq.getUint32(e + 12, true), p = vq.getUint32(e + 16, true), c = await oct(p, p + t), vc = vue(c), out = new Map(); let o = 0;
+  for (let i = 0; i < nb; i++) {
+    if (vc.getUint32(o, true) !== 0x02014b50) throw new Error('zip');
+    const mode = vc.getUint16(o + 10, true), somme = vc.getUint32(o + 16, true), taille = vc.getUint32(o + 20, true), ln = vc.getUint16(o + 28, true), pos = vc.getUint32(o + 42, true), nom = new TextDecoder().decode(c.subarray(o + 46, o + 46 + ln));
+    out.set(nom, async () => { if (mode) throw new Error('compressé'); const l = vue(await oct(pos, pos + 30)), a = pos + 30 + l.getUint16(26, true) + l.getUint16(28, true), d = await oct(a, a + taille); if (d.length !== taille || crc(d) !== somme) throw new Error('abîmé'); return d; });
+    o += 46 + ln + vc.getUint16(o + 30, true) + vc.getUint16(o + 32, true);
+  }
+  return out;
+};
+const litPdf = async (id) => { const d = await tx('photos', 'readonly', (s) => s.get(id)).catch(() => null); return d instanceof ArrayBuffer ? new Uint8Array(d) : null; };
+const octets = (d) => Uint8Array.from(atob(d.split(',')[1]), (c) => c.charCodeAt(0));
+const extension = (d) => d.slice(11, d.indexOf(';')).replace('jpeg', 'jpg');
 const obsidian = async () => {
   const nom = Object.create(null), pris = new Set(); db.nodes.forEach((n) => { const b = n.name.replace(/[\\/:*?"<>|#^]/g, '-').replace(/^\.+/, '').slice(0, 80).trim() || 'Sans nom'; let x = b, i = 2; while (pris.has(x.toLowerCase())) x = `${b} ${i++}`; pris.add(x.toLowerCase()); nom[n.id] = x; });
-  let manque = 0; const f = [], ph = new Map();
-  for (const n of db.nodes) { for (const p of n.photos || []) { const d = await litPhoto(p); if (d) { const e = d.slice(11, d.indexOf(';')).replace('jpeg', 'jpg'); ph.set(p, `${p}.${e}`); f.push([`Photos/${p}.${e}`, Uint8Array.from(atob(d.split(',')[1]), (c) => c.charCodeAt(0))]); } else manque++; }
+  let manque = 0; const f = archive(), ph = new Map(), pd = new Map();
+  for (const n of db.nodes) {
+    for (const p of n.photos || []) { const d = await litPhoto(p); if (d) { const e = `${p}.${extension(d)}`; ph.set(p, e); f.ajoute(`Photos/${e}`, octets(d)); } else manque++; }
+    for (const x of (n.docs || []).filter((y) => y.f)) { const d = await litPdf(x.id); if (d) { const e = `${x.id}.pdf`; pd.set(x.id, e); f.ajoute(`Documents/${e}`, d); } else manque++; }
     const m = [`---`, ...(n.p ? [`parent: "[[${nom[n.p]}]]"`] : []), ...(n.q ? ['aussi_dans:', ...n.q.map((x) => `  - "[[${nom[x]}]]"`)] : []), ...(n.st ? [`statut: ${STATUTS[n.st]}`] : []), `---`, '', String(n.note || '').replace(RE, (t, a) => { const r = resout(a, n.id); return r ? `[[${nom[r.id]}${nom[r.id] === a ? '' : '|' + a}]]` : t; })];
-    if ((n.tasks || []).length) m.push('', '## À faire', ...n.tasks.map((t) => `- [${t.f ? 'x' : ' '}] ${t.n}`)); if ((n.links || []).length) m.push('', '## Liens', ...n.links.map((l) => `- [[${nom[l]}]]`)); if (K[n.id].length) m.push('', '## Contient', ...K[n.id].map((k) => `- [[${nom[k]}]]`)); (n.photos || []).forEach((p) => { if (ph.has(p)) m.push('', `![[${ph.get(p)}]]`); });
-    f.push([[...chemin(n.id).slice(1, -1).map((x) => nom[x.id]), nom[n.id] + '.md'].join('/'), m.join('\n') + '\n']); }
-  if (db.ideas.length) f.push(['Boîte à idées.md', db.ideas.map((i) => `- ${i.n.replace(/\n/g, '\n  ')}`).join('\n') + '\n']);
-  donne(zip(f), `racines-obsidian-${jour()}.zip`, null, sansPhotos(manque));
+    if ((n.tasks || []).length) m.push('', '## À faire', ...n.tasks.map((t) => `- [${t.f ? 'x' : ' '}] ${t.n}`)); if ((n.links || []).length) m.push('', '## Liens', ...n.links.map((l) => `- [[${nom[l]}]]`)); if (K[n.id].length) m.push('', '## Contient', ...K[n.id].map((k) => `- [[${nom[k]}]]`)); if ((n.docs || []).length) m.push('', '## Documents', ...n.docs.filter((x) => !x.f || pd.has(x.id)).map((x) => x.f ? `- [[${pd.get(x.id)}|${x.n.replace(/[[\]|]/g, ' ')}]]` : `- [${x.n.replace(/[[\]]/g, ' ')}](<${x.u}>)`)); (n.photos || []).forEach((p) => { if (ph.has(p)) m.push('', `![[${ph.get(p)}]]`); });
+    f.ajoute([...chemin(n.id).slice(1, -1).map((x) => nom[x.id]), nom[n.id] + '.md'].join('/'), m.join('\n') + '\n'); }
+  if (db.ideas.length) f.ajoute('Boîte à idées.md', db.ideas.map((i) => `- ${i.n.replace(/\n/g, '\n  ')}`).join('\n') + '\n');
+  donne(f.fin(), `racines-obsidian-${jour()}.zip`, null, illisibles(manque).replace('la sauvegarde', 'ce fichier'));
 };
 
 // ---------- Photos ----------
@@ -546,6 +611,66 @@ $('#photo').onchange = async (e) => {
   for (const f of fs) { const u = URL.createObjectURL(f); try { const i = new Image(); i.src = u; await i.decode(); const k = Math.min(1, 1600 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); const d = c.toDataURL('image/jpeg', 0.82), id = uid(); await tx('photos', 'readwrite', (s) => s.put(d, id)); cachePhoto.set(id, d); const n = N[fiche]; if (!n) return; (n.photos = n.photos || []).push(id); change(); } catch (x) { toast('Une photo n’a pas pu être ajoutée.'); } URL.revokeObjectURL(u); }
   if (ui.view === 'fiche') rendu();
 };
+
+// ---------- Documents ----------
+$('#pdf').onchange = async (e) => {
+  const fs = [...e.target.files], fiche = ui.sel; e.target.value = ''; let erreur = '';
+  for (const f of fs) {
+    if (f.size > 1e8) { erreur = `« ${f.name} » dépasse 100 Mo.`; continue; }
+    try {
+      const b = await f.arrayBuffer(); if (!new TextDecoder('latin1').decode(b.slice(0, 1024)).includes('%PDF-')) { erreur = `« ${f.name} » n’est pas un PDF.`; continue; }
+      const id = uid(); await tx('photos', 'readwrite', (s) => s.put(b, id)); const n = N[fiche]; if (!n) return;
+      (n.docs = n.docs || []).push({ id, n: f.name.replace(/\.pdf$/i, '').slice(0, 120) || 'PDF', f: 1, s: f.size }); change();
+    } catch (x) { erreur = `« ${f.name} » n’a pas pu être ajouté. Il manque peut-être de la place.`; }
+  }
+  if (ui.view === 'fiche') rendu(); if (erreur) toast(erreur);
+};
+const fenetreLien = (d) => {
+  const fiche = ui.sel; let auto = !d;
+  fenetre(`<h2>${d ? 'Modifier le lien' : 'Ajouter un lien'}</h2>${d ? '' : '<p class="petit doux">Dans Pages, Numbers ou Keynote : touche Partager, copie le lien, puis colle-le ici.</p>'}<div><label for="lu">Adresse</label><input id="lu" type="url" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://" value="${d ? esc(d.u) : ''}"></div><div><label for="ln">Nom</label><input id="ln" maxlength="120" autocomplete="off" value="${d ? esc(d.n) : ''}"></div><p id="le" role="alert" style="color:#ffb3a3" hidden>Cette adresse n’est pas valable. Elle doit commencer par https://</p><div class="rang"><button class="p" id="lok">Enregistrer</button><button data-ferme>Annuler</button>${d ? '<button class="danger" id="ld">Supprimer</button>' : ''}</div>`);
+  $('#ln').oninput = () => { auto = false; }; $('#lu').oninput = () => { $('#le').hidden = true; if (auto) $('#ln').value = nomDuLien(adresse($('#lu').value)); };
+  $('#lok').onclick = () => {
+    const u = adresse($('#lu').value); if (!u) { $('#le').hidden = false; $('#lu').focus(); return; }
+    const n = N[fiche], x = d && (n.docs || []).find((y) => y.id === d.id), nom = $('#ln').value.trim() || nomDuLien(u) || new URL(u).hostname.replace(/^www\./, '');
+    if (x) { x.u = u; x.n = nom; } else (n.docs = n.docs || []).push({ id: uid(), n: nom, u });
+    dlg.close(); change(); rendu();
+  };
+  if (d) $('#ld').onclick = () => { dlg.close(); oteDoc(fiche, d.id); }; else $('#lu').focus();
+};
+const oteDoc = (fiche, id) => { const n = N[fiche], k = n.docs.findIndex((x) => x.id === id), d = n.docs[k]; if (!d) return; n.docs = n.docs.filter((x) => x !== d); change(); rendu(); toast(`« ${d.n} » supprimé`, 'Annuler', () => { const m = N[fiche]; if (!m) return; (m.docs = m.docs || []).splice(k, 0, d); change(); rendu(); }); };
+// Lecteur PDF : seules les pages proches de l'écran sont dessinées, l'iPad limite la mémoire des images
+let lecture = null;
+const lecteur = $('#lecteur');
+const fermeLecteur = () => { if (!lecture) return; const l = lecture; lecture = null; if (l.vue) l.vue.disconnect(); if (l.tache) l.tache.destroy(); $('#feuilles').innerHTML = ''; };
+lecteur.addEventListener('close', () => { if (!lecteur.open) fermeLecteur(); }); $('#lferme').onclick = () => { lecteur.close(); fermeLecteur(); };
+const litDocument = async (d) => {
+  const o = await litPdf(d.id); if (!o) { toast('Ce PDF est illisible.'); return; }
+  const l = lecture = { zoom: 1, pages: [] }, zone = $('#feuilles'); $('#lnom').textContent = d.n; $('#lpage').textContent = ''; zone.innerHTML = '<p class="doux" style="padding:24px">Ouverture…</p>'; if (!lecteur.open) lecteur.showModal();
+  try {
+    const lib = await import('./vendor/pdf.js'); lib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.js', document.baseURI).href;
+    if (lecture !== l) return; l.tache = lib.getDocument({ data: o, isEvalSupported: false }); const pdf = await l.tache.promise; if (lecture !== l) return;
+    const v1 = (await pdf.getPage(1)).getViewport({ scale: 1 }); if (lecture !== l) return;
+    const largeur = () => Math.min(zone.clientWidth - 24, 1000) * l.zoom;
+    const mesure = () => l.pages.forEach((p) => { p.el.style.width = largeur() + 'px'; p.el.style.height = largeur() * p.ratio + 'px'; });
+    const vide = (p) => { if (p.rendu) p.rendu.cancel(); p.rendu = null; const c = $('canvas', p.el); if (c) { c.width = c.height = 0; c.remove(); } p.fait = 0; };
+    const peint = async (p) => {
+      const w = Math.round(largeur()); if (!p.pres || p.fait === w) return; vide(p); p.fait = w;
+      try {
+        const page = await pdf.getPage(p.no); if (lecture !== l || p.fait !== w) return; const a = page.getViewport({ scale: 1 }), r = a.height / a.width; if (Math.abs(r - p.ratio) > 0.001) { p.ratio = r; p.el.style.height = largeur() * r + 'px'; }
+        const net = Math.min(devicePixelRatio || 1, 2, Math.sqrt(8e6 / (w * w * r))), v = page.getViewport({ scale: w * net / a.width }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${p.no}`);
+        p.el.append(c); p.rendu = page.render({ canvasContext: c.getContext('2d'), viewport: v }); await p.rendu.promise; p.rendu = null; p.pret = w;
+      } catch (e) { if (e.name !== 'RenderingCancelledException') p.fait = 0; }
+    };
+    zone.innerHTML = ''; for (let i = 1; i <= pdf.numPages; i++) { const el = document.createElement('div'); el.className = 'feuille'; zone.append(el); l.pages.push({ no: i, el, ratio: v1.height / v1.width, pres: false, fait: 0 }); }
+    mesure(); zone.scrollTop = 0;
+    l.vue = new IntersectionObserver((es) => es.forEach((x) => { const p = l.pages.find((y) => y.el === x.target); p.pres = x.isIntersecting; if (p.pres) peint(p); else vide(p); }), { root: zone, rootMargin: '60% 0px' }); l.pages.forEach((p) => l.vue.observe(p.el));
+    const numero = () => { const m = zone.scrollTop + zone.clientHeight / 2, p = l.pages.find((x) => x.el.offsetTop - zone.offsetTop + x.el.offsetHeight >= m) || l.pages[l.pages.length - 1]; $('#lpage').textContent = `${p.no} / ${l.pages.length}`; };
+    zone.onscroll = numero; numero();
+    l.refait = (z) => { const y = zone.scrollTop / zone.scrollHeight; l.zoom = Math.max(1, Math.min(4, z)); mesure(); zone.scrollTop = y * zone.scrollHeight; l.pages.forEach(peint); };
+  } catch (e) { if (lecture !== l) return; lecteur.close(); toast(e && e.name === 'PasswordException' ? 'Ce PDF est protégé par un mot de passe : Racines ne peut pas l’afficher.' : 'Ce PDF n’a pas pu être affiché.'); }
+};
+$('#lplus').onclick = () => { if (lecture && lecture.refait) lecture.refait(lecture.zoom * 1.4); }; $('#lmoins').onclick = () => { if (lecture && lecture.refait) lecture.refait(lecture.zoom / 1.4); };
+addEventListener('resize', () => { if (lecture && lecture.refait) lecture.refait(lecture.zoom); });
 
 // ---------- Actions ----------
 const actions = {
@@ -571,14 +696,22 @@ const actions = {
   },
   cocher(b) { const t = N[b.dataset.id].tasks.find((x) => x.id === b.dataset.t); t.f = t.f ? 0 : 1; change(); rendu(); },
   deltache(b) { const n = N[ui.sel]; n.tasks = n.tasks.filter((x) => x.id !== b.dataset.t); change(); rendu(); },
-  photo() { $('#photo').click(); },
+  photo() { $('#photo').click(); }, pdf() { $('#pdf').click(); }, lien() { fenetreLien(null); },
+  lirepdf(b) { const d = (N[b.dataset.id].docs || []).find((x) => x.id === b.dataset.d); if (d) litDocument(d); },
+  regledoc(b) {
+    const fiche = ui.sel, d = N[fiche].docs.find((x) => x.id === b.dataset.d); if (!d) return; if (!d.f) { fenetreLien(d); return; }
+    fenetre(`<h2>Modifier le PDF</h2><div><label for="ln">Nom</label><input id="ln" maxlength="120" autocomplete="off" value="${esc(d.n)}"></div><div class="rang"><button class="p" id="lok">Enregistrer</button><button id="lx">Ouvrir ailleurs</button><button data-ferme>Annuler</button><button class="danger" id="ld">Supprimer</button></div>`);
+    $('#lok').onclick = () => { const x = N[fiche].docs.find((y) => y.id === d.id); if (x) x.n = $('#ln').value.trim() || x.n; dlg.close(); change(); rendu(); };
+    $('#lx').onclick = async () => { const o = await litPdf(d.id); if (o) donne(new Blob([o], { type: 'application/pdf' }), `${d.n.replace(/[\\/:*?"<>|]/g, '-')}.pdf`); else toast('Ce PDF est illisible.'); };
+    $('#ld').onclick = () => { dlg.close(); oteDoc(fiche, d.id); };
+  },
   async zoomphoto(b) { const p = b.dataset.p, d = await litPhoto(p); fenetre(`<img alt="Photo agrandie"><div class="rang"><button data-ferme>Fermer</button><button class="danger" id="dp">Supprimer la photo</button></div>`); if (d) $('img', dlg).src = d; $('#dp').onclick = () => { dlg.close(); const n = N[ui.sel]; n.photos = n.photos.filter((x) => x !== p); change(); rendu(); toast('Photo supprimée', 'Annuler', () => { const m = N[n.id]; if (!m) return; (m.photos = m.photos || []).push(p); change(); rendu(); }); }; },
   plier(b) { const i = b.dataset.id; ui.plies.has(i) ? ui.plies.delete(i) : ui.plies.add(i); rendu(); },
   faites() { ui.faites = !ui.faites; rendu(); },
   ranger(b) { const i = db.ideas.find((x) => x.id === b.dataset.id); choisis('Ranger dans quelle fiche ?', () => true, (p) => { const l = i.n.split('\n')[0], court = l.length > 60 ? l.slice(0, 59) + '…' : l; const n = cree(p.id, court, { note: nomPropre(court) === i.n ? '' : i.n }); db.ideas = db.ideas.filter((x) => x !== i); change(); refais(); rendu(); if (!avertit(court, n)) toast(p.id === 'r' ? 'Nouvelle branche créée' : `Rangée dans « ${p.name} »`); }, true); },
   delidee(b) { const k = db.ideas.findIndex((x) => x.id === b.dataset.id), [i] = db.ideas.splice(k, 1); change(); rendu(); toast('Idée supprimée', 'Annuler', () => { db.ideas.splice(k, 0, i); change(); rendu(); }); },
   sauver, obsidian, restaurer() { $('#fichier').click(); },
-  zero() { confirme('Tout effacer ?', 'Toutes tes fiches, idées et photos seront perdues. Fais une sauvegarde avant si tu veux pouvoir revenir en arrière.', 'Tout effacer', async () => { const avant = db; db = { ...vide(), rev: db.rev }; if (!await ecris(true)) { db = avant; refais(); badge(); rendu(); toast('L’effacement a échoué. Rien n’a été effacé.'); return; } ui.sel = 'r'; ui.iso = null; refais(); try { await tx('photos', 'readwrite', (s) => s.clear()); } catch (e) { /* sans gravité */ } cachePhoto.clear(); badge(); va('arbre'); toast('Tout est effacé'); }); },
+  zero() { confirme('Tout effacer ?', 'Toutes tes fiches, idées, photos et PDF seront perdues. Fais une sauvegarde avant si tu veux pouvoir revenir en arrière.', 'Tout effacer', async () => { const avant = db; db = { ...vide(), rev: db.rev }; if (!await ecris(true)) { db = avant; refais(); badge(); rendu(); toast('L’effacement a échoué. Rien n’a été effacé.'); return; } ui.sel = 'r'; ui.iso = null; refais(); try { await tx('photos', 'readwrite', (s) => s.clear()); } catch (e) { /* sans gravité */ } cachePhoto.clear(); badge(); va('arbre'); toast('Tout est effacé'); }); },
   async brut() { const d = await tx('etat', 'readonly', (s) => s.get('abime')).catch(() => null); if (d) donne(new Blob([JSON.stringify(d)], { type: 'application/json' }), `racines-copie-abimee-${jour()}.json`); else toast('La copie d’origine est introuvable.'); }
 };
 document.addEventListener('click', (e) => { const v = e.target.closest('[data-v]'); if (v) { va(v.dataset.v); return; } const b = e.target.closest('[data-a]'); if (b && actions[b.dataset.a]) actions[b.dataset.a](b); });
@@ -628,7 +761,7 @@ $('#panne').addEventListener('cancel', (e) => e.preventDefault());
   if (repare) { ecris(true); toast('Des données abîmées ont été réparées. Détails dans « Sauver ».'); }
   // Ménage des photos orphelines, sauf les récentes : un autre onglet est peut-être en train de les ajouter
   else if (base) { try {
-    const garde = new Set(db.nodes.flatMap((n) => n.photos || [])), hier = Date.now() - 864e5, cles = await tx('photos', 'readonly', (s) => s.getAllKeys());
+    const garde = new Set(db.nodes.flatMap(fichiersDe)), hier = Date.now() - 864e5, cles = await tx('photos', 'readonly', (s) => s.getAllKeys());
     for (const k of cles) if (!garde.has(k) && !(parseInt(String(k).slice(1, 9), 36) > hier)) await tx('photos', 'readwrite', (s) => s.delete(k));
   } catch (e) { /* sans gravité */ } }
   if (souci) toast('Stockage indisponible : ce que tu écris ne sera pas gardé.');

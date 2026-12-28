@@ -1,6 +1,6 @@
 // Racines hors ligne : l'appli s'ouvre depuis l'appareil et se met à jour quand il y a Internet.
-const CACHE = 'racines-v2';
-const FICHIERS = ['./', 'index.html', 'manifest.json', 'icone.png'];
+const CACHE = 'racines-v3';
+const FICHIERS = ['./', 'index.html', 'manifest.json', 'icone.png', 'vendor/pdf.js', 'vendor/pdf.worker.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

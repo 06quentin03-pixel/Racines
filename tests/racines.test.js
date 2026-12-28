@@ -14,7 +14,7 @@ let serveur, nav, U;
 before(async () => {
   serveur = http.createServer((q, r) => {
     const nom = new URL(q.url, 'http://x').pathname.slice(1) || 'index.html';
-    if (!['index.html', 'sw.js', 'manifest.json', 'icone.png'].includes(nom)) { r.writeHead(404).end('introuvable'); return; }
+    if (!['index.html', 'sw.js', 'manifest.json', 'icone.png', 'vendor/pdf.js', 'vendor/pdf.worker.js'].includes(nom)) { r.writeHead(404).end('introuvable'); return; }
     r.writeHead(200, { 'content-type': TYPES[path.extname(nom)] }).end(fs.readFileSync(path.join(RACINE, nom)));
   });
   await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
@@ -35,6 +35,13 @@ const attendNom = (p, nom) => p.waitForFunction((x) => db.nodes.some((n) => n.na
 const toast = (p, t) => p.waitForFunction((x) => !$('#toast').hidden && $('#toast').textContent.includes(x), t);
 const restaure = async (p, d) => { await p.setInputFiles('#fichier', { name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'racines', ...d })) }); await p.click('#oui'); };
 const telecharge = async (p) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#ok')]); return fs.readFileSync(await d.path()); };
+// Lit le .zip avec l'outil du système : prouve qu'il est lisible ailleurs que dans Racines
+const { execFileSync } = require('node:child_process');
+const dezippe = (buf, nom) => { const d = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'racines-')), f = path.join(d, 'a.zip'); try { fs.writeFileSync(f, buf); execFileSync('unzip', ['-tq', f]); return nom ? execFileSync('unzip', ['-p', f, nom], { maxBuffer: 1e8 }) : execFileSync('unzip', ['-Z1', f]).toString().trim().split('\n'); } finally { fs.rmSync(d, { recursive: true }); } };
+const arbreDe = (buf) => JSON.parse(dezippe(buf, 'racines.json'));
+const restaureZip = async (p, buf) => { await p.setInputFiles('#fichier', { name: 'a.zip', mimeType: 'application/zip', buffer: buf }); await p.click('#oui'); };
+// Un petit PDF de deux pages, écrit à la main
+const PDF = (() => { const o = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>', ...[5, 6].map((c) => `<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Contents ${c} 0 R/Resources<<>>>>`), ...['1 0 0 rg 0 0 300 400 re f', '0 0 1 rg 0 0 300 400 re f'].map((x) => `<</Length ${x.length}>>stream\n${x}\nendstream`)]; let t = '%PDF-1.4\n'; const pos = o.map((x, i) => { const a = t.length; t += `${i + 1} 0 obj${x}endobj\n`; return a; }); const x = t.length; t += `xref\n0 7\n0000000000 65535 f \n${pos.map((a) => String(a).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size 7/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`; return Buffer.from(t, 'latin1'); })();
 const partage = (p, erreur) => p.evaluate((nom) => { Object.defineProperty(navigator, 'canShare', { value: () => true }); Object.defineProperty(navigator, 'share', { value: () => (nom ? Promise.reject(new DOMException('x', nom)) : Promise.resolve()) }); }, erreur);
 const TEL = { isMobile: true, hasTouch: true, viewport: { width: 390, height: 800 } };
 
@@ -42,7 +49,7 @@ describe('Racines', { concurrency: 4 }, () => {
   // 1. Sauvegarde sur téléphone
   cas('partage refusé : le fichier est téléchargé', async (p) => {
     await ajoute(p, 'A'); await partage(p, 'NotAllowedError'); await p.evaluate(() => sauver());
-    assert.deepEqual(JSON.parse(await telecharge(p)).nodes.map((n) => n.name), ['Départ', 'A']); await toast(p, 'Sauvegarde faite');
+    assert.deepEqual(arbreDe(await telecharge(p)).nodes.map((n) => n.name), ['Départ', 'A']); await toast(p, 'Sauvegarde faite');
   }, TEL);
   cas('partage annulé : rien n’est marqué comme sauvegardé', async (p) => {
     await ajoute(p, 'A'); await partage(p, 'AbortError'); await p.evaluate(() => sauver()); await p.click('#ok'); await p.waitForTimeout(100);
@@ -114,7 +121,7 @@ describe('Racines', { concurrency: 4 }, () => {
   // 5. Messages honnêtes
   cas('photo illisible : la sauvegarde le dit', async (p) => {
     await p.evaluate(() => { cree('r', 'A', { photos: ['manque'] }); refais(); return sauver(); });
-    assert.match(await p.textContent('#dlg'), /photo est illisible/); await telecharge(p); await toast(p, 'sans une photo illisible'); assert.ok(await p.evaluate(() => db.dirty));
+    assert.match(await p.textContent('#dlg'), /est illisible/); await telecharge(p); await toast(p, 'sans un fichier illisible'); assert.ok(await p.evaluate(() => db.dirty));
   });
   for (const [nom, agit, message] of [['restauration', (p) => restaure(p, { nodes: [{ id: 'r' }, { id: 'x', p: 'r', name: 'X' }] }), 'Rien n’a été remplacé'], ['effacement', async (p) => { await p.evaluate(() => actions.zero()); await p.click('#oui'); }, 'Rien n’a été effacé']])
     cas(`${nom} : écriture ratée, l’arbre actuel reste`, async (p) => {
@@ -124,8 +131,8 @@ describe('Racines', { concurrency: 4 }, () => {
   cas('sauvegarde puis restauration : aller-retour complet', async (p) => {
     const img = 'data:image/png;base64,iVBORw0KGgo=';
     await p.evaluate(async (d) => { await tx('photos', 'readwrite', (s) => s.put(d, 'ph')); cree('r', 'A', { id: 'a', note: '[[B]]', st: 2, photos: ['ph'], tasks: [{ id: 't', n: 'x', f: 1 }] }); cree('a', 'B', { id: 'b', links: ['a'] }); db.ideas.push({ id: 'i', n: 'idée' }); refais(); await ecris(); await sauver(); }, img);
-    const f = JSON.parse(await telecharge(p)); await p.evaluate(() => actions.zero()); await p.click('#oui'); await toast(p, 'Tout est effacé');
-    await restaure(p, f); await toast(p, 'Arbre restauré'); await p.reload(); await attendNom(p, 'B');
+    const z = await telecharge(p), f = arbreDe(z); await p.evaluate(() => actions.zero()); await p.click('#oui'); await toast(p, 'Tout est effacé');
+    await restaureZip(p, z); await toast(p, 'Arbre restauré'); await p.reload(); await attendNom(p, 'B');
     assert.deepEqual(await p.evaluate(() => db.nodes), f.nodes); assert.deepEqual(await p.evaluate(() => db.ideas), f.ideas); assert.equal(await p.evaluate(() => litPhoto('ph')), img);
   });
 
@@ -184,6 +191,55 @@ describe('Racines', { concurrency: 4 }, () => {
     assert.equal(await q.evaluate(() => sain(db) && parents(N.a).length + parents(N.b).length), 3); assert.deepEqual(q.erreurs, []);
   });
 
+  // Documents
+  const fiche = (p) => p.evaluate(() => { cree('r', 'A', { id: 'a' }); refais(); ouvreFiche('a'); });
+  const ajoutePdf = (p, nom = 'Cours.pdf', buffer = PDF) => p.setInputFiles('#pdf', { name: nom, mimeType: 'application/pdf', buffer });
+  const couleurPage = (p, i) => p.waitForFunction((k) => { const e = lecture && lecture.pages[k]; return e && e.pret && $('canvas', e.el) && e; }, i).then(() => p.evaluate((k) => [...$('canvas', lecture.pages[k].el).getContext('2d').getImageData(20, 20, 1, 1).data].slice(0, 3), i));
+  cas('lien Pages : nom trouvé tout seul, ouverture directe, modification, annulation', async (p) => {
+    await fiche(p); await p.click('[data-a=lien]'); await p.fill('#lu', 'Mon exposé https://www.icloud.com/pages/0abC#Mon_expos%C3%A9'); assert.equal(await p.inputValue('#ln'), 'Mon exposé'); await p.click('#lok');
+    const a = p.locator('#page a.doc'); assert.deepEqual([await a.getAttribute('href'), await a.getAttribute('target')], ['https://www.icloud.com/pages/0abC#Mon_expos%C3%A9', '_blank']); assert.match(await a.innerText(), /Mon exposé\s+Pages/);
+    await p.click('[data-a=regledoc]'); await p.fill('#ln', 'Exposé final'); await p.click('#lok'); await p.click('[data-a=voir]'); assert.match(await p.innerText('#pan a.doc'), /Exposé final/);
+    await p.evaluate(() => ouvreFiche('a')); await p.click('[data-a=regledoc]'); await p.click('#ld'); assert.equal(await p.locator('.doc').count(), 0); await p.click('#toast button'); assert.equal(await p.locator('.doc').count(), 1);
+    await p.evaluate(() => ecris()); await p.reload(); await attendNom(p, 'A'); assert.equal(await p.evaluate(() => N.a.docs[0].n), 'Exposé final'); assert.equal(await p.evaluate(() => chercheN('expose')[0].id), 'a');
+  });
+  cas('lien dangereux ou invalide refusé', async (p) => {
+    await fiche(p); await p.click('[data-a=lien]'); for (const x of ['javascript:alert(1)', 'bonjour', '', 'data:text/html,x']) { await p.fill('#lu', x); await p.click('#lok'); assert.ok(await p.isVisible('#le'), x); }
+    await p.click('#dlg [data-ferme]'); await restaure(p, { nodes: [{ id: 'r' }, { id: 'a', p: 'r', name: 'A', docs: [{ id: 'd', n: 'x', u: 'javascript:alert(1)' }, { id: 'e', n: '<img src=x onerror=window.PWN=1>', u: 'https://a.fr/"onclick="window.PWN=1' }, { id: 'f', n: 'absent', f: 1 }, null] }] });
+    await toast(p, 'Arbre restauré'); await p.evaluate(() => ouvreFiche('a')); assert.equal(await p.locator('#page .doc').count(), 1); assert.deepEqual(await p.evaluate(() => [window.PWN || 0, $('#page a.doc').getAttributeNames().includes('onclick')]), [0, false]);
+  });
+  cas('PDF : ajouté, lu page par page, zoom, gardé après rechargement', async (p) => {
+    await fiche(p); await ajoutePdf(p); await p.click('#page button.doc'); assert.deepEqual(await couleurPage(p, 0), [255, 0, 0]); assert.equal(await p.textContent('#lpage'), '1 / 2');
+    await p.evaluate(() => { $('#feuilles').scrollTop = 1e6; }); assert.deepEqual(await couleurPage(p, 1), [0, 0, 255]); const l = await p.evaluate(() => lecture.pages[0].el.offsetWidth);
+    await p.click('#lplus'); assert.ok(await p.evaluate(() => lecture.pages[0].el.offsetWidth) > l * 1.3); await p.click('#lferme'); assert.equal(await p.evaluate(() => lecture), null);
+    await p.evaluate(() => ecris()); await p.reload(); await attendNom(p, 'A'); await p.evaluate(() => { ui.sel = 'a'; rendu(); }); await p.click('#pan button.doc'); assert.deepEqual(await couleurPage(p, 0), [255, 0, 0]);
+  });
+  cas('PDF faux ou abîmé : message clair', async (p) => {
+    await fiche(p); await ajoutePdf(p, 'faux.pdf', Buffer.from('bonjour')); await toast(p, 'n’est pas un PDF'); assert.equal(await p.locator('#page .doc').count(), 0);
+    await ajoutePdf(p, 'casse.pdf', Buffer.from('%PDF-1.4 rien')); await p.click('#page button.doc'); await toast(p, 'pas pu être affiché'); assert.equal(await p.evaluate(() => lecteur.open), false);
+  });
+  cas('sauvegarde .zip avec PDF, photo et lien : aller-retour identique', async (p) => {
+    await fiche(p); await ajoutePdf(p); await p.locator('#page button.doc').waitFor(); await p.setInputFiles('#photo', path.join(RACINE, 'icone.png')); await p.waitForFunction(() => N.a.photos.length); await p.evaluate(() => { N.a.docs.push({ id: 'l', n: 'Lien', u: 'https://a.fr/' }); change(); return sauver(); });
+    const z = await telecharge(p), avant = await p.evaluate(async () => [db.nodes, await litPhoto(N.a.photos[0])]); assert.equal(dezippe(z).length, 3); assert.ok(dezippe(z, `pdf/${avant[0][1].docs[0].id}.pdf`).equals(PDF));
+    await p.evaluate(() => actions.zero()); await p.click('#oui'); await toast(p, 'Tout est effacé'); await restaureZip(p, z); await toast(p, 'Arbre restauré');
+    assert.deepEqual(await p.evaluate(async () => [db.nodes, await litPhoto(N.a.photos[0])]), avant); await p.evaluate(() => ouvreFiche('a')); await p.click('#page button.doc'); assert.deepEqual(await couleurPage(p, 0), [255, 0, 0]);
+  });
+  cas('sauvegarde .zip abîmée : rien n’est remplacé', async (p) => {
+    await fiche(p); await ajoutePdf(p); await p.locator('#page button.doc').waitFor(); await p.evaluate(() => sauver()); const z = await telecharge(p); await toast(p, 'Sauvegarde faite'); await p.evaluate(() => { cree('r', 'Après'); refais(); });
+    const k = Buffer.from(z); k[k.indexOf('%PDF') + 20] ^= 255; await restaureZip(p, k); await toast(p, 'est abîmé'); assert.deepEqual(await noms(p), ['Départ', 'A', 'Après']);
+    await p.setInputFiles('#fichier', { name: 'a.zip', mimeType: 'application/zip', buffer: z.subarray(0, z.length - 60) }); await toast(p, 'pas une sauvegarde'); assert.deepEqual(await noms(p), ['Départ', 'A', 'Après']);
+  });
+  cas('ancienne sauvegarde .json avec photo toujours lisible', async (p) => {
+    const img = 'data:image/png;base64,iVBORw0KGgo='; await restaure(p, { v: 1, nodes: [{ id: 'r' }, { id: 'a', p: 'r', name: 'A', photos: ['ph'] }], photos: { ph: img } }); await toast(p, 'Arbre restauré'); assert.equal(await p.evaluate(() => litPhoto('ph')), img);
+  });
+  cas('export Obsidian : PDF et liens inclus', async (p) => {
+    await fiche(p); await ajoutePdf(p); await p.locator('#page button.doc').waitFor(); await p.evaluate(() => { N.a.docs.push({ id: 'l', n: 'Lien', u: 'https://a.fr/' }); return obsidian(); }); const z = await telecharge(p);
+    assert.ok(dezippe(z).some((x) => /^Documents\/.*\.pdf$/.test(x))); assert.match(dezippe(z, 'A.md').toString(), /\|Cours\]\][^]*\[Lien\]\(<https:\/\/a\.fr\/>\)/);
+  });
+  cas('le ménage au démarrage garde les PDF anciens', async (p) => {
+    await p.evaluate(async () => { await tx('photos', 'readwrite', (s) => { s.put(new ArrayBuffer(3), 'vieux'); s.put(new ArrayBuffer(3), 'perdu'); }); cree('r', 'A', { id: 'a', docs: [{ id: 'vieux', n: 'x', f: 1, s: 3 }] }); await ecris(); });
+    await p.reload(); await p.waitForFunction(async () => (await tx('photos', 'readonly', (s) => s.getAllKeys())).length === 1); assert.ok(await p.evaluate(() => litPdf('vieux')));
+  });
+
   // 8. Noms en double, 9. vitesse
   cas('un nom déjà pris reçoit un numéro et les liens gardent leur cible', async (p) => {
     await p.evaluate(() => { cree('r', 'Guitare', { id: 'g' }); cree('r', 'Cours', { id: 'c' }); cree('r', 'Note', { id: 'n', note: '[[Cours]]' }); refais(); ouvreFiche('c'); });
@@ -217,6 +273,7 @@ describe('Racines', { concurrency: 4 }, () => {
       for (const f of ['icone.png', 'manifest.json', 'absent']) await p.goto(U + f);
       await c.setOffline(true);
       for (const f of ['', 'index.html', '?source=accueil', 'absent']) { await p.goto(U + f); assert.equal(await p.evaluate(() => !!document.querySelector('#nav')), true, f); }
+      await p.goto(U); await p.waitForFunction(() => pret); await p.evaluate(() => { cree('r', 'A', { id: 'a' }); refais(); ouvreFiche('a'); }); await ajoutePdf(p); await p.click('#page button.doc'); assert.deepEqual(await couleurPage(p, 0), [255, 0, 0]);
       await p.goto(U + 'icone.png'); assert.equal(await p.evaluate(() => document.contentType), 'image/png');
     } finally { await c.close(); }
   });
