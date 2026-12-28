@@ -143,6 +143,59 @@ describe('Racines', { concurrency: 4 }, () => {
     assert.deepEqual(await p.evaluate(() => [window.PWN || 0, N.a.p, N.a.st, N.a.links]), [0, 'r', 0, []]);
   });
 
+  // Une fiche rangée à plusieurs endroits
+  const arbre4 = (p) => p.evaluate(() => { cree('r', '1', { id: 'n1' }); cree('r', '2', { id: 'n2' }); cree('n1', '4', { id: 'n4' }); cree('n4', '5', { id: 'n5' }); refais(); ouvreFiche('n4'); });
+  const ranges = (p, id) => p.evaluate((i) => (N[i] ? parents(N[i]) : null), id);
+  const partage4 = async (p) => { await arbre4(p); await p.click('[data-a=aussi]'); await p.click('#pl [data-c=n2]'); assert.deepEqual(await ranges(p, 'n4'), ['n1', 'n2']); };
+  cas('4 rangé sous 1 et 2 : un seul point entre les deux, visible dans les deux listes', async (p) => {
+    await partage4(p); await p.click('[data-a=voir]'); await p.waitForTimeout(100);
+    assert.equal(await p.evaluate(() => Object.keys(ecran).filter((k) => N[k].name === '4').length), 1);
+    assert.ok(await p.evaluate(() => { const d = (a, b) => Math.hypot(...[0, 1, 2].map((i) => V[a].but[i] - V[b].but[i])); return d('n4', 'n1') < d('n1', 'n2') && d('n4', 'n2') < d('n1', 'n2'); }));
+    assert.equal(await p.evaluate(() => couleurs('n4').length), 2);
+    await p.click('[data-v=fiches]'); const t = await p.locator('.noeud').allInnerTexts(); assert.equal(t.filter((x) => /aussi dans « [12] »/.test(x)).length, 2);
+    assert.equal(t.length, 5); await p.locator('.pli[data-id*="/"]').click(); assert.equal(await p.locator('.noeud').count(), 6);
+    await p.evaluate(() => ecris()); await p.reload(); await attendNom(p, '4'); assert.deepEqual(await ranges(p, 'n4'), ['n1', 'n2']);
+  });
+  cas('retirer d’un endroit garde la fiche dans l’autre, et s’annule', async (p) => {
+    await partage4(p); await p.click('[data-a=retirer][data-id=n1]'); assert.deepEqual(await ranges(p, 'n4'), ['n2']); assert.equal(await p.locator('[data-a=retirer]').count(), 0);
+    await p.click('#toast button'); assert.deepEqual(await ranges(p, 'n4'), ['n1', 'n2']);
+  });
+  cas('supprimer 1 garde 4 dans 2 ; annuler remet tout', async (p) => {
+    await partage4(p); await p.evaluate(() => { ouvreFiche('n1'); actions.supprimer(); }); assert.match(await p.textContent('#dlg'), /seront gardées/); await p.click('#oui');
+    assert.deepEqual([await ranges(p, 'n4'), await ranges(p, 'n5'), await ranges(p, 'n1')], [['n2'], ['n4'], null]);
+    await p.click('#toast button'); assert.deepEqual([await ranges(p, 'n4'), await ranges(p, 'n1')], [['n1', 'n2'], ['r']]);
+  });
+  cas('supprimer partout enlève la fiche et son contenu', async (p) => {
+    await partage4(p); await p.click('[data-a=supprimer]'); assert.match(await p.textContent('#dlg'), /« 1 » et « 2 »/); await p.click('#oui'); assert.deepEqual(await noms(p), ['Départ', '1', '2']);
+    await p.click('#toast button'); assert.deepEqual(await ranges(p, 'n4'), ['n1', 'n2']);
+  });
+  cas('impossible de ranger une fiche dans ce qu’elle contient', async (p) => {
+    await partage4(p); await p.evaluate(() => { ouvreFiche('n2'); actions.aussi(); }); assert.deepEqual(await p.locator('#pl [data-c]').evaluateAll((l) => l.map((b) => b.dataset.c)), ['n1']);
+    await p.click('#dlg [data-ferme]'); await p.evaluate(() => actions.deplacer()); assert.deepEqual(await p.locator('#pl [data-c]').evaluateAll((l) => l.map((b) => b.dataset.c)), ['n1']);
+  });
+  cas('sauvegarde : boucles et rangements invalides nettoyés, les bons gardés', async (p) => {
+    await restaure(p, { nodes: [{ id: 'r' }, { id: 'a', p: 'r', name: 'A', q: ['b'] }, { id: 'b', p: 'r', name: 'B', q: ['a', 'x', 'b', 'r', 5] }, { id: 'c', p: 'a', name: 'C', q: ['b', 'b', 'a'] }] });
+    await toast(p, 'Arbre restauré'); assert.deepEqual([await ranges(p, 'a'), await ranges(p, 'b'), await ranges(p, 'c')], [['r', 'b'], ['r'], ['a', 'b']]);
+  });
+  cas('deux onglets : rangements croisés en même temps, sans boucle', async (p, c) => {
+    await p.evaluate(() => { cree('r', 'A', { id: 'a' }); cree('r', 'B', { id: 'b' }); refais(); return ecris(); });
+    const q = await ouvre(c); await q.evaluate(() => { canal.onmessage = null; });
+    await p.evaluate(() => { N.a.q = ['b']; refais(); change(); return ecris(); }); await q.evaluate(() => { N.b.q = ['a']; refais(); change(); return ecris(); });
+    assert.equal(await q.evaluate(() => sain(db) && parents(N.a).length + parents(N.b).length), 3); assert.deepEqual(q.erreurs, []);
+  });
+
+  // 8. Noms en double, 9. vitesse
+  cas('un nom déjà pris reçoit un numéro et les liens gardent leur cible', async (p) => {
+    await p.evaluate(() => { cree('r', 'Guitare', { id: 'g' }); cree('r', 'Cours', { id: 'c' }); cree('r', 'Note', { id: 'n', note: '[[Cours]]' }); refais(); ouvreFiche('c'); });
+    await p.fill('#titre', 'guitare'); await p.press('#titre', 'Enter'); await toast(p, 'existe déjà');
+    assert.deepEqual(await p.evaluate(() => [N.c.name, N.n.note, liensDe('n')]), ['guitare 2', '[[guitare 2]]', ['c']]);
+    await p.click('[data-v=arbre]'); await p.evaluate(() => { ui.sel = 'r'; rendu(); }); await ajoute(p, 'Guitare'); assert.ok((await noms(p)).includes('Guitare 3'));
+  });
+  cas('3 000 fiches restent rapides', async (p) => {
+    const t = await p.evaluate(() => { for (let i = 0; i < 3000; i++) db.nodes.push({ id: 'x' + i, p: i < 8 ? 'r' : 'x' + Math.floor((i - 8) / 5), name: 'Fiche ' + i, note: `[[Fiche ${i * 7 % 3000}]] [[Fiche ${i * 13 % 3000}]]`, c: PAL[i % 8], ...(i > 100 && i % 10 === 0 ? { q: ['x' + (i % 90)] } : {}) }); verifie(); const m = (f) => { const a = performance.now(); f(); return Math.round(performance.now() - a); }; return { refais: m(refais), ouvrir: m(() => ouvreFiche('x5')), renommer: m(() => renomme(N.x5, 'Neuf')), image: m(dessine) }; });
+    console.log(JSON.stringify(t)); assert.ok(Math.max(...Object.values(t)) < 1000, JSON.stringify(t));
+  });
+
   // Enregistrement en quittant la page
   cas('ce qui vient d’être tapé survit à une fermeture immédiate', async (p, c) => {
     await p.evaluate(() => { cree('r', 'A', { id: 'a' }); refais(); ouvreFiche('a'); }); await p.fill('#note', 'dernier mot'); await p.goto('about:blank');

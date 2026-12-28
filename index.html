@@ -149,7 +149,7 @@ const fusionObjet = (s, m, e) => {
   const out = { ...e }; s = s || {};
   new Set([...Object.keys(m), ...Object.keys(s)]).forEach((k) => {
     if (pareil(m[k], s[k])) return;
-    if (['tasks', 'links', 'photos'].includes(k)) out[k] = fusionListe(s[k] || [], m[k] || [], e[k] || [], (x) => (typeof x === 'string' ? x : x.id), (a, b, c) => (typeof b === 'string' ? b : fusionObjet(a, b, c)));
+    if (['tasks', 'links', 'photos', 'q'].includes(k)) out[k] = fusionListe(s[k] || [], m[k] || [], e[k] || [], (x) => (typeof x === 'string' ? x : x.id), (a, b, c) => (typeof b === 'string' ? b : fusionObjet(a, b, c)));
     else if (m[k] === undefined) delete out[k]; else out[k] = m[k];
   });
   return out;
@@ -209,27 +209,38 @@ const enRetard = () => db.dirty && Date.now() - db.dirty > 7 * 864e5;
 const badge = () => $('[data-v=reglages]').classList.toggle('alerte', !!enRetard());
 
 // ---------- Modèle ----------
-let N = Object.create(null), K = Object.create(null);
-const indexe = () => { N = Object.create(null); K = Object.create(null); db.nodes.forEach((n) => { N[n.id] = n; K[n.id] = K[n.id] || []; }); db.nodes.forEach((n) => { if (n.p) K[n.p].push(n.id); }); };
+// n.p : le rangement principal. n.q : les autres fiches où elle est aussi rangée (jamais la racine).
+let N = Object.create(null), K = Object.create(null), parNom = new Map();
+const parents = (n) => (n.p ? [n.p, ...(n.q || [])] : []);
+const indexe = () => { N = Object.create(null); K = Object.create(null); db.nodes.forEach((n) => { N[n.id] = n; K[n.id] = K[n.id] || []; }); db.nodes.forEach((n) => parents(n).forEach((p) => K[p].push(n.id))); parNom = new Map(); db.nodes.forEach((n) => { const c = plat(n.name), l = parNom.get(c); if (l) l.push(n); else parNom.set(c, [n]); }); };
 const chemin = (id) => { const c = []; for (let n = N[id]; n; n = N[n.p]) c.unshift(n); return c; };
 const couleur = (id) => { const c = chemin(id); return c[1] ? c[1].c || PAL[0] : '#eef3ea'; };
-const descend = (id) => [id, ...K[id].flatMap(descend)];
+const couleurs = (id) => { const n = N[id]; return n.q && n.q.length ? [...new Set(parents(n).map((p) => couleur(p === 'r' ? id : p)))] : [couleur(id)]; };
+const descend = (id) => { const s = new Set([id]); for (const x of s) K[x].forEach((k) => s.add(k)); return [...s]; };
+// Ce qui disparaît avec une fiche : ses descendantes, sauf celles qui sont aussi rangées ailleurs
+const emporte = (id) => { const s = new Set([id]); for (const x of s) K[x].forEach((k) => { if (parents(N[k]).every((p) => s.has(p))) s.add(k); }); return s; };
+// Les liens [[…]] retrouvent une fiche par son nom : deux fiches ne doivent donc pas porter le même
+const nomLibre = (nom, sauf) => { const pris = (x) => (parNom.get(plat(x)) || []).some((n) => n !== sauf); if (!pris(nom)) return nom; let i = 2; const b = nom.slice(0, 114); while (pris(`${b} ${i}`)) i++; return `${b} ${i}`; };
+const avertit = (voulu, n) => { const v = nomPropre(voulu); if (v && v !== n.name) { toast(`« ${v} » existe déjà : celle-ci s’appelle « ${n.name} ».`); return true; } return false; };
 const couleurLibre = () => { const u = K.r.map((k) => N[k].c); return PAL.map((c) => [u.filter((x) => x === c).length, c]).sort((a, b) => a[0] - b[0])[0][1]; };
-const cree = (p, nom, plus = {}) => { const n = { id: uid(), p, name: nomPropre(nom) || 'Sans nom', note: '', tasks: [], links: [], photos: [], st: 0, t: Date.now(), ...plus }; if (p === 'r') n.c = couleurLibre(); db.nodes.push(n); indexe(); change(); return n; };
-const resout = (nom, depuis) => { const c = db.nodes.filter((n) => plat(n.name) === plat(nom)); if (c.length < 2 || !depuis) return c[0]; const b = chemin(depuis)[1]; return c.find((n) => chemin(n.id)[1] === b) || c[0]; };
+const cree = (p, nom, plus = {}) => { const n = { id: uid(), p, name: nomLibre(nomPropre(nom) || 'Sans nom'), note: '', tasks: [], links: [], photos: [], st: 0, t: Date.now(), ...plus }; if (p === 'r') n.c = couleurLibre(); db.nodes.push(n); indexe(); change(); return n; };
+const resout = (nom, depuis) => { const c = parNom.get(plat(nom)) || []; if (c.length < 2 || !depuis) return c[0]; const b = chemin(depuis)[1]; return c.find((n) => chemin(n.id)[1] === b) || c[0]; };
 const RE = /\[\[([^[\]\n]+)\]\]/g;
 const cites = (n) => [...String(n.note || '').matchAll(RE)].map((m) => resout(m[1], n.id)).filter((x) => x && x.id !== n.id).map((x) => x.id);
 const liensDe = (id) => [...new Set([...(N[id].links || []), ...cites(N[id])])].filter((x) => N[x] && x !== id);
 let croises = [];
 const calculeLiens = () => { const vu = new Set(); croises = []; db.nodes.forEach((n) => liensDe(n.id).forEach((b) => { const c = [n.id, b].sort().join('|'); if (!vu.has(c)) { vu.add(c); croises.push([n.id, b]); } })); };
 const renomme = (n, brut) => {
-  const nom = nomPropre(brut); if (!nom || nom === n.name) return;
+  const voulu = nomPropre(brut); if (!voulu || voulu === n.name) return; const nom = nomLibre(voulu, n); if (nom === n.name) { toast(`« ${voulu} » existe déjà.`); return; }
   const qui = db.nodes.filter((x) => x.note).map((x) => [x, x.note.replace(RE, (t, a) => { const r = resout(a, x.id); return r && r.id === n.id ? `[[${nom}]]` : t; })]);
-  n.name = nom; qui.forEach(([x, t]) => { x.note = t; }); change(); refais();
+  n.name = nom; qui.forEach(([x, t]) => { x.note = t; }); change(); refais(); avertit(voulu, n);
 };
+const range = (n, l) => { n.p = l[0]; if (l.length > 1) n.q = l.slice(1); else delete n.q; };
+const verifie = () => { if (!sain(db)) db.nodes = assainit(db.nodes); };
 const supprime = (id) => {
-  const ids = new Set(descend(id)), p = N[id].p, nom = N[id].name, morts = [], liens = [];
+  const ids = emporte(id), p = N[id].p, nom = N[id].name, morts = [], liens = [], rangs = [];
   db.nodes.forEach((n, i) => { if (ids.has(n.id)) morts.push([i, n]); else (n.links || []).forEach((l) => { if (ids.has(l)) liens.push([n.id, l]); }); });
+  db.nodes.forEach((n) => { if (!ids.has(n.id) && parents(n).some((x) => ids.has(x))) { rangs.push([n.id, parents(n)]); range(n, parents(n).filter((x) => !ids.has(x))); } });
   db.nodes = db.nodes.filter((n) => !ids.has(n.id)); db.nodes.forEach((n) => { if (n.links) n.links = n.links.filter((l) => !ids.has(l)); });
   ui.sel = p; if (ui.iso && ids.has(ui.iso)) ui.iso = null; change(); refais();
   if (ui.view === 'fiche') va(p === 'r' ? 'fiches' : 'fiche'); else rendu();
@@ -237,9 +248,10 @@ const supprime = (id) => {
   toast(`« ${nom} » supprimée`, 'Annuler', () => {
     morts.forEach(([i, n]) => { if (!N[n.id]) db.nodes.splice(Math.min(i, db.nodes.length), 0, n); });
     const la = new Set(db.nodes.map((n) => n.id));
-    morts.forEach(([, n]) => { if (!la.has(n.p)) { n.p = 'r'; n.c = n.c || couleurLibre(); } if (n.links) n.links = n.links.filter((l) => la.has(l)); });
+    morts.forEach(([, n]) => { const l = parents(n).filter((x) => la.has(x)); range(n, l.length ? l : ['r']); if (n.p === 'r') n.c = n.c || couleurLibre(); if (n.links) n.links = n.links.filter((l) => la.has(l)); });
     liens.forEach(([a, l]) => { const n = N[a]; if (n && !(n.links = n.links || []).includes(l)) n.links.push(l); });
-    ui.sel = id; change(); refais(); rendu();
+    rangs.forEach(([a, l]) => { const n = N[a]; if (n) range(n, [...new Set([...l.filter((x) => la.has(x)), ...parents(n)])]); });
+    verifie(); ui.sel = id; change(); refais(); rendu();
   });
 };
 const chercheN = (q) => { const m = plat(q); return m ? db.nodes.filter((n) => n.id !== 'r' && (plat(n.name).includes(m) || plat(n.note || '').includes(m))).sort((a, b) => plat(b.name).includes(m) - plat(a.name).includes(m)) : []; };
@@ -256,16 +268,33 @@ const TRONC = [];
 for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, L = []; for (let k = 0; k <= 16; k++) { const u = k / 16, r = 13 + 150 * Math.pow(1 - u, 4.5) + 26 * Math.pow(u, 5), w = a + u * 1.5; L.push([Math.cos(w) * r, 265 - u * 225, Math.sin(w) * r]); } TRONC.push(L); }
 const V = Object.create(null); // position animée de chaque fiche : {v, but, az, g}
 const place = () => {
-  const feuilles = (id) => K[id].length ? K[id].reduce((s, k) => s + feuilles(k), 0) : 1;
-  const pose = (id, a0, a1, el, g) => {
-    const az = (a0 + a1) / 2, but = g === 0 ? [0, 52, 0] : cerveau(az, el, 0.5 + 0.5 * (1 - Math.pow(0.45, g - 1)));
-    const o = V[id]; V[id] = { v: o ? o.v : V[N[id].p] ? V[N[id].p].v.slice() : but.slice(), but, az, g };
-    const e = K[id], m = e.length; if (!m) return;
+  // Une fiche rangée à plusieurs endroits n'a qu'un point, posé entre ses parents une fois ceux-ci placés
+  const partagee = (k) => N[k].p !== 'r' && parents(N[k]).length > 1, K1 = Object.create(null), faits = new Set(), cases = Object.create(null); // cases : les points rangés par petits cubes, pour trouver vite les voisins
+  Object.keys(K).forEach((id) => { K1[id] = K[id].filter((k) => !partagee(k) && N[k].p === id); });
+  const poidsDe = Object.create(null), feuilles = (id) => poidsDe[id] || (poidsDe[id] = K1[id].length ? K1[id].reduce((s, k) => s + feuilles(k), 0) : 1);
+  const met = (id, but, az, el, g) => { const o = V[id]; V[id] = { v: o ? o.v : V[N[id].p] ? V[N[id].p].v.slice() : but.slice(), but, az, el, g }; faits.add(id); const c = but.map((x) => Math.floor(x / 46)).join(); (cases[c] = cases[c] || []).push(but); };
+  const pose = (id, a0, a1, el, g) => { const az = (a0 + a1) / 2; met(id, g === 0 ? [0, 52, 0] : cerveau(az, el, 0.5 + 0.5 * (1 - Math.pow(0.45, g - 1))), az, el, g); enfants(id, a0, a1, el, g); };
+  const enfants = (id, a0, a1, el, g) => {
+    const az = (a0 + a1) / 2, e = K1[id], m = e.length; if (!m) return;
     const large = g === 0 ? a1 - a0 : Math.min(a1 - a0, 2.2), s0 = az - large / 2, poids = e.map((k) => Math.sqrt(feuilles(k))), tot = poids.reduce((a, b) => a + b, 0), rangs = g === 0 ? (m > 8 ? 3 : 2) : Math.min(3, m);
     let s = s0;
     e.forEach((k, i) => { const w = large * poids[i] / tot; const h = g === 0 ? (rangs === 3 ? [0.02, 0.45, 0.88] : [0.02, 0.62])[i % rangs] : el + (m === 1 ? 0.22 : (i % rangs - (rangs - 1) / 2) * (rangs === 3 ? 0.42 : 0.72) / Math.max(1, g - 1)); pose(k, s, s + w, Math.max(-0.4, Math.min(1.1, h)), g + 1); s += w; });
   };
   pose('r', 0, Math.PI * 2, 0, 0);
+  let reste = db.nodes.filter((n) => n.p && partagee(n.id)).map((n) => n.id);
+  while (reste.length) {
+    const prets = reste.filter((id) => parents(N[id]).every((p) => faits.has(p))); if (!prets.length) break;
+    prets.forEach((id) => {
+      const ps = parents(N[id]).map((p) => V[p]), but = [0, 1, 2].map((i) => ps.reduce((s, p) => s + p.but[i], 0) / ps.length), g = Math.max(...ps.map((p) => p.g)) + 1;
+      but[0] *= 1.12; but[2] *= 1.12; but[1] -= 38;
+      const az = Math.hypot(but[0], but[2]) > 20 ? Math.atan2(but[2] / BZ, but[0] / BX) : ps[0].az;
+      // On s'écarte des points déjà là, en spirale autour de la place idéale
+      const libre = (b) => { const [x, y, z] = b.map((v) => Math.floor(v / 46)); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const o of cases[[x + i, y + j, z + k].join()] || []) if (Math.hypot(o[0] - b[0], o[1] - b[1], o[2] - b[2]) < 46) return false; return true; };
+      let b = but; for (let i = 1; i < 40 && !libre(b); i++) { const a = i * 2.4, d = 17 * Math.sqrt(i) + 20; b = [but[0] - Math.sin(az) * Math.cos(a) * d, but[1] + Math.sin(a) * d, but[2] + Math.cos(az) * Math.cos(a) * d]; }
+      const el = Math.max(-0.4, Math.min(1.1, Math.asin(Math.max(-1, Math.min(1, (CY - b[1]) / BY))))); met(id, b, az, el, g); enfants(id, az - 0.45, az + 0.45, el, g);
+    });
+    reste = reste.filter((id) => !faits.has(id));
+  }
   Object.keys(V).forEach((k) => { if (!N[k]) delete V[k]; });
 };
 const toile = $('#toile'), cx = toile.getContext('2d');
@@ -286,14 +315,16 @@ const dessine = () => {
   const P = Object.create(null); Object.keys(V).forEach((id) => { P[id] = pr(V[id].v); }); ecran = P;
   const q = plat($('#q').value), trouve = q ? new Set(chercheN(q).map((n) => n.id)) : null, iso = ui.iso && N[ui.iso] ? new Set([...descend(ui.iso), 'r']) : null;
   const clair = (id) => (!trouve || trouve.has(id)) && (!iso || iso.has(id));
-  const cur = N[ui.sel] || N.r, li = croises.filter((l) => l.includes(cur.id)), pres = new Set([cur.id, cur.p, ...K[cur.id], ...li.flat()]);
+  const cur = N[ui.sel] || N.r, li = croises.filter((l) => l.includes(cur.id)), pres = new Set([cur.id, ...parents(cur), ...K[cur.id], ...li.flat()]);
   const ordre = Object.keys(P).sort((a, b) => P[b].d - P[a].d);
-  ordre.forEach((id) => { const n = N[id]; if (!n.p) return; const A = V[n.p].v, B = V[id].v, g = V[id].g, a = P[n.p], b = P[id], c = pr([A[0] * 0.65 + B[0] * 0.35, (A[1] + B[1]) / 2 - (g === 1 ? 45 : 14), A[2] * 0.65 + B[2] * 0.35]), sur = id === cur.id || n.p === cur.id, p = new Path2D(); p.moveTo(a.x, a.y); p.quadraticCurveTo(c.x, c.y, b.x, b.y); trace(p, couleur(id), ((g === 1 ? 7 : g === 2 ? 3.6 : 2) + (sur ? 1.4 : 0)) * Math.min(1.4, S), !clair(id) ? 0.1 : sur ? 1 : Math.max(0.35, 0.8 - b.d / 700)); });
+  ordre.forEach((id) => { const n = N[id]; parents(n).forEach((par) => {
+    const A = V[par].v, B = V[id].v, g = V[id].g, tronc = par === 'r', a = P[par], b = P[id], c = pr([A[0] * 0.65 + B[0] * 0.35, (A[1] + B[1]) / 2 - (tronc ? 45 : 14), A[2] * 0.65 + B[2] * 0.35]), sur = id === cur.id || par === cur.id, p = new Path2D(), eteint = !clair(id) || (iso && !iso.has(par));
+    p.moveTo(a.x, a.y); p.quadraticCurveTo(c.x, c.y, b.x, b.y); trace(p, couleur(tronc ? id : par), ((tronc ? 7 : g === 2 ? 3.6 : n.q ? 2.8 : 2) + (sur ? 1.4 : 0)) * Math.min(1.4, S), eteint ? 0.1 : sur ? 1 : Math.max(0.35, (n.q ? 0.68 : 0.8) - b.d / 700)); }); });
   cx.setLineDash([4, 7]); croises.forEach(([i, j]) => { const a = P[i], b = P[j]; if (!a || !b) return; const sur = i === cur.id || j === cur.id, p = new Path2D(); p.moveTo(a.x, a.y); p.lineTo(b.x, b.y); trace(p, '#eef3ea', sur ? 2.4 : 1.4, !(clair(i) && clair(j)) ? 0.08 : sur ? 0.95 : 0.4); }); cx.setLineDash([]);
   trace(av, '#86b89f', 1.6, 0.5);
-  ordre.forEach((id) => { const p = P[id], g = V[id].g, r = Math.max(4, ([15, 13, 9.5, 6.5][g] || 5.5) * p.k); p.r = r; cx.globalAlpha = !clair(id) ? 0.15 : pres.has(id) ? 1 : Math.max(0.5, Math.min(1, 0.9 - p.d / 700)); const c = couleur(id);
+  ordre.forEach((id) => { const p = P[id], g = V[id].g, r = Math.max(4, ([15, 13, 9.5, 6.5][g] || 5.5) * p.k); p.r = r; cx.globalAlpha = !clair(id) ? 0.15 : pres.has(id) ? 1 : Math.max(0.5, Math.min(1, 0.9 - p.d / 700)); const cs = couleurs(id);
     if (id === cur.id) { cx.beginPath(); cx.arc(p.x, p.y, r + 6, 0, 7); cx.fillStyle = '#eef3ea'; cx.fill(); cx.beginPath(); cx.arc(p.x, p.y, r + 3, 0, 7); cx.fillStyle = '#14231e'; cx.fill(); }
-    cx.beginPath(); cx.arc(p.x, p.y, r, 0, 7); cx.fillStyle = c; cx.fill();
+    cs.forEach((c, i) => { cx.beginPath(); if (cs.length > 1) { cx.moveTo(p.x, p.y); cx.arc(p.x, p.y, r, (i / cs.length - 0.25) * Math.PI * 2, ((i + 1) / cs.length - 0.25) * Math.PI * 2); } else cx.arc(p.x, p.y, r, 0, 7); cx.fillStyle = c; cx.fill(); });
     if (N[id].st === 4) { cx.beginPath(); cx.arc(p.x, p.y, r * 0.55, 0, 7); cx.fillStyle = '#14231e'; cx.fill(); } });
   // Étiquettes : les plus importantes d'abord, jamais deux au même endroit
   const pris = [], rang = (id) => (id === cur.id ? -1e5 : pres.has(id) ? -5e4 : 0) + V[id].g * 2000 + P[id].d;
@@ -329,15 +360,17 @@ const zoome = (f) => { cam.zoom = Math.max(0.6, Math.min(4, cam.zoom * f)); sale
 // ---------- Écrans ----------
 const ui = { view: 'arbre', sel: 'r', iso: null, spin: !calme.matches, lire: true, plies: new Set(), faites: false };
 const refais = () => { indexe(); place(); calculeLiens(); if (!N[ui.sel]) ui.sel = 'r'; sale = true; };
-const pt = (id) => `<span class="pt" style="background:${couleur(id)}"></span>`;
+const pt = (id) => { const c = couleurs(id), n = c.length; return `<span class="pt" style="background:${n > 1 ? `conic-gradient(${c.map((x, i) => `${x} ${i / n * 100}% ${(i + 1) / n * 100}%`).join(',')})` : c[0]}"></span>`; };
+const cite = (l) => l.map((x) => `« ${N[x].name} »`).join(', ').replace(/, (?=[^,]*$)/, ' et ');
 const bouton = (id, cls = '') => `<button class="${cls}" data-a="choisir" data-id="${id}">${pt(id)}<span>${esc(N[id].name)}</span></button>`;
 const lieu = (id) => chemin(id).slice(1, -1).map((n) => esc(n.name)).join(' / ');
 const panneau = () => {
   const n = N[ui.sel], e = K[n.id], l = [...new Set(croises.filter((x) => x.includes(n.id)).flat())].filter((x) => x !== n.id), todo = (n.tasks || []).filter((t) => !t.f).length, rac = n.id === 'r';
-  $('#pan').innerHTML = `<div class="petit doux rang">${pt(n.id)}${rac ? 'La racine' : lieu(n.id) || 'Branche'}</div>
+  $('#pan').innerHTML = `<div class="petit doux rang">${pt(n.id)}${rac ? 'La racine' : n.q ? `Rangée à ${parents(n).length} endroits` : lieu(n.id) || 'Branche'}</div>
 <h1 style="overflow-wrap:anywhere;font-size:29px">${esc(n.name)}</h1>
 ${rac ? `<p>${e.length ? 'Toutes tes branches partent d’ici.' : 'Ton arbre est vide. Donne un nom à ta première branche, elle poussera dans le cerveau.'}</p>` : `<p style="overflow-wrap:anywhere">${n.note ? esc(n.note.replace(RE, '$1').slice(0, 170)) + (n.note.length > 170 ? '…' : '') : '<span class="doux">Pas encore de notes.</span>'}</p>${n.st || todo ? `<p class="petit doux">${[n.st ? STATUTS[n.st] : '', todo ? `${todo} à faire` : ''].filter(Boolean).join(', ')}</p>` : ''}<button class="p" data-a="ouvrir" data-id="${n.id}">Ouvrir la fiche</button>`}
 <form data-f="enfant" class="liste"><label for="enfant" class="petit doux">${rac ? 'Ajouter une branche' : 'Ajouter dans cette fiche'}</label><div class="rang" style="flex-wrap:nowrap"><input id="enfant" placeholder="Son nom" autocomplete="off" maxlength="120"><button>Ajouter</button></div></form>
+${n.q ? `<div class="liste"><p class="petit doux">Rangée dans</p>${parents(n).map((k) => bouton(k)).join('')}</div>` : ''}
 ${e.length ? `<div class="liste"><p class="petit doux">${rac ? 'Branches' : 'Contient'}</p>${e.map((k) => bouton(k)).join('')}</div>` : ''}
 ${l.length ? `<div class="liste"><p class="petit doux">Liée à</p>${l.map((k) => bouton(k, 'lien')).join('')}</div>` : ''}`;
   $('#isole').hidden = rac && !ui.iso; $('#isole').textContent = ui.iso ? 'Tout afficher' : 'Isoler'; $('#isole').setAttribute('aria-pressed', !!ui.iso);
@@ -353,7 +386,7 @@ const pages = {
   fiche() {
     const n = N[ui.sel], b = K[n.id], sort = liensDe(n.id), entre = db.nodes.filter((x) => x.id !== n.id && liensDe(x.id).includes(n.id)).map((x) => x.id), lire = ui.lire && n.note;
     return `<div class="fiche"><div>
-<div class="rang"><button data-a="voir" data-id="${n.id}">Voir dans l’arbre</button><span class="petit doux">${lieu(n.id)}</span></div>
+<div class="rang"><button data-a="voir" data-id="${n.id}">Voir dans l’arbre</button><span class="petit doux">${n.q ? `Rangée à ${parents(n).length} endroits` : lieu(n.id)}</span></div>
 <div><label class="sr" for="titre">Nom de la fiche</label><input id="titre" value="${esc(n.name)}" maxlength="120" autocomplete="off"></div>
 <div style="max-width:220px"><label class="sr" for="statut">Statut</label><select id="statut">${STATUTS.map((s, i) => `<option value="${i}" ${i === (n.st || 0) ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
 <div class="rang" style="justify-content:space-between"><h2>Notes</h2><div class="rang">${lire ? '<button data-a="ecrire">Modifier</button>' : `<button data-a="insere">Insérer un lien</button><button data-a="lire">Terminé</button>`}</div></div>
@@ -364,15 +397,21 @@ ${lire ? `<div class="lu">${texte(n)}</div>` : `<div><label class="sr" for="note
 <div class="photos">${(n.photos || []).map((p, i) => `<button data-a="zoomphoto" data-p="${esc(p)}" aria-label="Photo ${i + 1}"><img data-p="${esc(p)}" alt=""></button>`).join('')}</div>
 </div><div>
 <div class="liste"><h2>Contient</h2>${b.map((k) => bouton(k)).join('')}<form class="rang" data-f="enfant"><label class="sr" for="enfant">Nouvelle fiche ici</label><input id="enfant" placeholder="Nouvelle fiche ici" autocomplete="off" maxlength="120"><button aria-label="Ajouter la fiche">+</button></form></div>
+<div class="liste"><h2>Rangée dans</h2>${parents(n).map((k) => `<div class="rang" style="flex-wrap:nowrap"><button class="n" style="flex:1;text-align:left;background:var(--pan);overflow-wrap:anywhere" data-a="ouvrir" data-id="${k}">${pt(k)} ${k === 'r' ? 'La racine' : esc(N[k].name)}</button>${n.q ? `<button class="n" data-a="retirer" data-id="${k}" aria-label="Retirer de ${esc(N[k].name)}">✕</button>` : ''}</div>`).join('')}<button data-a="aussi" style="justify-content:center;border:1px solid var(--fort)">Ranger aussi ailleurs</button></div>
 <div class="liste"><h2>Liens</h2>${sort.map((k) => `<div class="rang" style="flex-wrap:nowrap"><button class="n" style="flex:1;text-align:left;border:1px dashed var(--fort);overflow-wrap:anywhere" data-a="ouvrir" data-id="${k}">${pt(k)} ${esc(N[k].name)}</button>${(n.links || []).includes(k) ? `<button class="n" data-a="delien" data-id="${k}" aria-label="Retirer le lien">✕</button>` : ''}</div>`).join('')}<button data-a="relier" style="justify-content:center;border:1px solid var(--fort)">Relier à une fiche</button></div>
 ${entre.length ? `<div class="liste"><h2>Fiches qui en parlent</h2>${entre.map((k) => bouton(k, 'lien')).join('')}</div>` : ''}
 ${n.p === 'r' ? `<div class="liste"><h2>Couleur</h2><div class="rang pal">${PAL.map((c, i) => `<button data-a="couleur" data-c="${c}" style="background:${c}" aria-label="Couleur ${i + 1}" aria-pressed="${n.c === c}"></button>`).join('')}</div></div>` : ''}
-<div class="rang"><button data-a="deplacer">Déplacer</button><button class="danger" data-a="supprimer">Supprimer</button></div>
+<div class="rang">${n.q ? '' : '<button data-a="deplacer">Déplacer</button>'}<button class="danger" data-a="supprimer">${n.q ? 'Supprimer partout' : 'Supprimer'}</button></div>
 </div></div>`;
   },
   fiches() {
-    const l = []; const suis = (id, g) => { const e = K[id], f = ui.plies.has(id); l.push(`<div class="noeud" style="padding-left:${Math.min(g, 8) * 24}px">${e.length ? `<button class="pli" data-a="plier" data-id="${id}" aria-expanded="${!f}" aria-label="${f ? 'Déplier' : 'Replier'} ${esc(N[id].name)}">${f ? '▸' : '▾'}</button>` : '<span style="width:44px"></span>'}<button class="nom" data-a="ouvrir" data-id="${id}">${pt(id)}<span style="font-weight:${g ? 400 : 700}">${esc(N[id].name)}</span></button>${N[id].st ? `<span class="petit doux">${STATUTS[N[id].st]}</span>` : ''}</div>`); if (!f) e.forEach((k) => suis(k, g + 1)); };
-    K.r.forEach((k) => suis(k, 0));
+    // Sous ses autres parents, une fiche partagée est montrée repliée, avec un rappel de l'endroit où elle est aussi
+    const l = []; const suis = (id, g, par, voie) => {
+      const n = N[id], e = K[id], second = n.p !== par, cle = second ? voie + '/' + id : id, f = ui.plies.has(cle) !== second, ailleurs = n.q ? parents(n).filter((x) => x !== par) : [];
+      l.push(`<div class="noeud" style="padding-left:${Math.min(g, 8) * 24}px">${e.length ? `<button class="pli" data-a="plier" data-id="${cle}" aria-expanded="${!f}" aria-label="${f ? 'Déplier' : 'Replier'} ${esc(n.name)}">${f ? '▸' : '▾'}</button>` : '<span style="width:44px"></span>'}<button class="nom" data-a="ouvrir" data-id="${id}">${pt(id)}<span><span style="font-weight:${g ? 400 : 700}">${esc(n.name)}</span>${ailleurs.length ? `<br><span class="petit doux">aussi dans ${esc(cite(ailleurs))}</span>` : ''}</span></button>${n.st ? `<span class="petit doux">${STATUTS[n.st]}</span>` : ''}</div>`);
+      if (!f) e.forEach((k) => suis(k, g + 1, id, cle));
+    };
+    K.r.forEach((k) => suis(k, 0, 'r', 'r'));
     return `<div class="col"><div class="rang" style="justify-content:space-between"><h1>Toutes les fiches</h1><button class="p" data-a="branche">Nouvelle branche</button></div>${l.length ? `<div>${l.join('')}</div>` : '<p class="doux">Aucune fiche pour l’instant. Commence par créer une branche.</p>'}</div>`;
   },
   idees() {
@@ -391,7 +430,7 @@ ${n.p === 'r' ? `<div class="liste"><h2>Couleur</h2><div class="rang pal">${PAL.
 ${db.abime ? '<div class="bloc"><h2>Données réparées</h2><p>Des données étaient abîmées au démarrage. L’appli a récupéré ce qu’elle pouvait et a gardé une copie de l’original.</p><button data-a="brut">Enregistrer la copie d’origine</button></div>' : ''}
 <div class="bloc"><h2>Exporter pour Obsidian</h2><p>Un dossier .zip avec une note par fiche, les liens et les photos.</p><button data-a="obsidian">Exporter</button></div>
 <div class="bloc"><h2>Repartir de zéro</h2><p>Efface toutes les fiches, idées et photos.</p><button class="danger" data-a="zero">Tout effacer</button></div>
-<p class="petit doux">${db.nodes.length - 1} fiche${db.nodes.length > 2 ? 's' : ''}, version 1.1</p></div>`;
+<p class="petit doux">${db.nodes.length - 1} fiche${db.nodes.length > 2 ? 's' : ''}, version 1.2</p></div>`;
   }
 };
 const cachePhoto = new Map();
@@ -446,10 +485,17 @@ const txt = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
 // Rend une liste de fiches toujours utilisable : une racine, des parents qui existent, pas de boucle
 const assainit = (brut) => {
   const vus = new Set(['r']), rac = brut.find((n) => n && n.id === 'r'), nodes = [{ id: 'r', p: null, name: nomPropre(rac && rac.name || '') || 'Départ' }];
-  brut.forEach((n) => { if (!n || !okId(n.id) || vus.has(n.id)) return; vus.add(n.id); nodes.push({ id: n.id, p: n.p, name: nomPropre(txt(n.name, 200)) || 'Sans nom', note: txt(n.note, 5e5), tasks: (Array.isArray(n.tasks) ? n.tasks : []).filter((t) => t && okId(t.id)).map((t) => ({ id: t.id, n: txt(t.n, 300), f: t.f ? 1 : 0 })), links: Array.isArray(n.links) ? n.links : [], photos: (Array.isArray(n.photos) ? n.photos : []).filter(okId), st: Number.isInteger(+n.st) && STATUTS[+n.st] ? +n.st : 0, t: +n.t || Date.now(), ...(PAL.includes(n.c) ? { c: n.c } : {}) }); });
+  brut.forEach((n) => { if (!n || !okId(n.id) || vus.has(n.id)) return; vus.add(n.id); nodes.push({ id: n.id, p: n.p, name: nomPropre(txt(n.name, 200)) || 'Sans nom', note: txt(n.note, 5e5), q: Array.isArray(n.q) ? n.q : [], tasks: (Array.isArray(n.tasks) ? n.tasks : []).filter((t) => t && okId(t.id)).map((t) => ({ id: t.id, n: txt(t.n, 300), f: t.f ? 1 : 0 })), links: Array.isArray(n.links) ? n.links : [], photos: (Array.isArray(n.photos) ? n.photos : []).filter(okId), st: Number.isInteger(+n.st) && STATUTS[+n.st] ? +n.st : 0, t: +n.t || Date.now(), ...(PAL.includes(n.c) ? { c: n.c } : {}) }); });
   const par = new Map(nodes.map((n) => [n.id, n]));
   nodes.forEach((n) => { if (n.id === 'r') return; if (!par.has(n.p) || n.p === n.id) n.p = 'r'; n.links = n.links.filter((l) => par.has(l) && l !== n.id && l !== 'r'); });
   nodes.forEach((n) => { const s = new Set(); for (let x = n; x && x.id !== 'r'; x = par.get(x.p)) { if (s.has(x.id)) { x.p = 'r'; break; } s.add(x.id); } });
+  // Rangements supplémentaires : gardés un par un, sauf doublon ou boucle (une fiche ne peut pas être rangée dans ce qu'elle contient)
+  const voulus = nodes.map((n) => { const l = n.q || []; delete n.q; return l; });
+  nodes.forEach((n, i) => voulus[i].forEach((x) => {
+    if (!okId(x) || x === 'r' || !par.has(x) || parents(n).includes(x)) return;
+    const haut = new Set([x]); for (const y of haut) parents(par.get(y)).forEach((z) => haut.add(z));
+    if (!haut.has(n.id)) (n.q = n.q || []).push(x);
+  }));
   nodes.forEach((n, i) => { if (n.p === 'r' && !n.c) n.c = PAL[i % PAL.length]; });
   return nodes;
 };
@@ -457,7 +503,7 @@ const ideesPropres = (l) => (Array.isArray(l) ? l : []).filter((i) => i && okId(
 const sain = (d) => {
   if (!Array.isArray(d.nodes) || !Array.isArray(d.ideas) || ideesPropres(d.ideas).length !== d.ideas.length) return false;
   const c = assainit(d.nodes), m = new Map(c.map((n) => [n.id, n]));
-  return c.length === d.nodes.length && d.nodes.every((n) => { const x = n && m.get(n.id); return x && (n.id === 'r' ? !n.p : x.p === n.p) && typeof n.name === 'string' && (n.note === undefined || typeof n.note === 'string') && ['tasks', 'links', 'photos'].every((k) => n[k] === undefined || Array.isArray(n[k])) && (n.tasks || []).length === (x.tasks || []).length; });
+  return c.length === d.nodes.length && d.nodes.every((n) => { const x = n && m.get(n.id); return x && (n.id === 'r' ? !n.p : x.p === n.p) && typeof n.name === 'string' && (n.note === undefined || typeof n.note === 'string') && ['tasks', 'links', 'photos', 'q'].every((k) => n[k] === undefined || Array.isArray(n[k])) && (n.tasks || []).length === (x.tasks || []).length && (n.q || []).length === (x.q || []).length; });
 };
 const nettoie = (d) => {
   if (!d || d.app !== 'racines' || !Array.isArray(d.nodes)) throw new Error('format');
@@ -487,7 +533,7 @@ const obsidian = async () => {
   const nom = Object.create(null), pris = new Set(); db.nodes.forEach((n) => { const b = n.name.replace(/[\\/:*?"<>|#^]/g, '-').replace(/^\.+/, '').slice(0, 80).trim() || 'Sans nom'; let x = b, i = 2; while (pris.has(x.toLowerCase())) x = `${b} ${i++}`; pris.add(x.toLowerCase()); nom[n.id] = x; });
   let manque = 0; const f = [], ph = new Map();
   for (const n of db.nodes) { for (const p of n.photos || []) { const d = await litPhoto(p); if (d) { const e = d.slice(11, d.indexOf(';')).replace('jpeg', 'jpg'); ph.set(p, `${p}.${e}`); f.push([`Photos/${p}.${e}`, Uint8Array.from(atob(d.split(',')[1]), (c) => c.charCodeAt(0))]); } else manque++; }
-    const m = [`---`, ...(n.p ? [`parent: "[[${nom[n.p]}]]"`] : []), ...(n.st ? [`statut: ${STATUTS[n.st]}`] : []), `---`, '', String(n.note || '').replace(RE, (t, a) => { const r = resout(a, n.id); return r ? `[[${nom[r.id]}${nom[r.id] === a ? '' : '|' + a}]]` : t; })];
+    const m = [`---`, ...(n.p ? [`parent: "[[${nom[n.p]}]]"`] : []), ...(n.q ? ['aussi_dans:', ...n.q.map((x) => `  - "[[${nom[x]}]]"`)] : []), ...(n.st ? [`statut: ${STATUTS[n.st]}`] : []), `---`, '', String(n.note || '').replace(RE, (t, a) => { const r = resout(a, n.id); return r ? `[[${nom[r.id]}${nom[r.id] === a ? '' : '|' + a}]]` : t; })];
     if ((n.tasks || []).length) m.push('', '## À faire', ...n.tasks.map((t) => `- [${t.f ? 'x' : ' '}] ${t.n}`)); if ((n.links || []).length) m.push('', '## Liens', ...n.links.map((l) => `- [[${nom[l]}]]`)); if (K[n.id].length) m.push('', '## Contient', ...K[n.id].map((k) => `- [[${nom[k]}]]`)); (n.photos || []).forEach((p) => { if (ph.has(p)) m.push('', `![[${ph.get(p)}]]`); });
     f.push([[...chemin(n.id).slice(1, -1).map((x) => nom[x.id]), nom[n.id] + '.md'].join('/'), m.join('\n') + '\n']); }
   if (db.ideas.length) f.push(['Boîte à idées.md', db.ideas.map((i) => `- ${i.n.replace(/\n/g, '\n  ')}`).join('\n') + '\n']);
@@ -517,14 +563,19 @@ const actions = {
   delien(b) { const n = N[ui.sel]; n.links = n.links.filter((l) => l !== b.dataset.id); change(); refais(); rendu(); },
   couleur(b) { N[ui.sel].c = b.dataset.c; change(); rendu(); },
   deplacer() { const n = N[ui.sel], ex = new Set(descend(n.id)); choisis('Déplacer dans quelle fiche ?', (x) => !ex.has(x.id) && x.id !== n.p, (x) => { if (x.id === 'r') n.c = couleurLibre(); n.p = x.id; change(); refais(); rendu(); toast(x.id === 'r' ? 'C’est maintenant une branche' : `Déplacée dans « ${x.name} »`); }, true); },
-  supprimer() { const id = ui.sel, k = descend(id).length - 1; if (k) confirme(`Supprimer « ${N[id].name} » ?`, `Les ${k > 1 ? k + ' fiches qu’elle contient seront supprimées' : 'fiche qu’elle contient sera supprimée'} aussi.`.replace('Les fiche', 'La fiche'), 'Supprimer', () => supprime(id)); else supprime(id); },
+  aussi() { const n = N[ui.sel], ex = new Set([...descend(n.id), ...parents(n)]); choisis('Ranger aussi dans quelle fiche ?', (x) => !ex.has(x.id), (x) => { (n.q = n.q || []).push(x.id); change(); refais(); rendu(); toast(`Rangée aussi dans « ${x.name} »`); }); },
+  retirer(b) { const n = N[ui.sel], i = n.id, avant = parents(n), x = b.dataset.id; if (avant.length < 2) return; range(n, avant.filter((y) => y !== x)); change(); refais(); rendu(); toast(`Retirée de « ${N[x].name} »`, 'Annuler', () => { const m = N[i]; if (!m) return; range(m, [...new Set([...avant, ...parents(m)])].filter((y) => N[y])); verifie(); change(); refais(); rendu(); }); },
+  supprimer() {
+    const id = ui.sel, n = N[id], s = emporte(id), k = s.size - 1, sauves = descend(id).length - s.size; if (!k && !sauves && !n.q) return supprime(id);
+    confirme(`Supprimer « ${n.name} »${n.q ? ' partout' : ''} ?`, [n.q ? `Elle est rangée dans ${cite(parents(n))}. Pour l’enlever d’un seul endroit, utilise la croix dans « Rangée dans ».` : '', k ? (k > 1 ? `Les ${k} fiches qu’elle contient seront supprimées aussi.` : 'La fiche qu’elle contient sera supprimée aussi.') : '', sauves ? (sauves > 1 ? `${sauves} fiches rangées aussi ailleurs seront gardées.` : 'Une fiche rangée aussi ailleurs sera gardée.') : ''].filter(Boolean).join(' '), 'Supprimer', () => supprime(id));
+  },
   cocher(b) { const t = N[b.dataset.id].tasks.find((x) => x.id === b.dataset.t); t.f = t.f ? 0 : 1; change(); rendu(); },
   deltache(b) { const n = N[ui.sel]; n.tasks = n.tasks.filter((x) => x.id !== b.dataset.t); change(); rendu(); },
   photo() { $('#photo').click(); },
   async zoomphoto(b) { const p = b.dataset.p, d = await litPhoto(p); fenetre(`<img alt="Photo agrandie"><div class="rang"><button data-ferme>Fermer</button><button class="danger" id="dp">Supprimer la photo</button></div>`); if (d) $('img', dlg).src = d; $('#dp').onclick = () => { dlg.close(); const n = N[ui.sel]; n.photos = n.photos.filter((x) => x !== p); change(); rendu(); toast('Photo supprimée', 'Annuler', () => { const m = N[n.id]; if (!m) return; (m.photos = m.photos || []).push(p); change(); rendu(); }); }; },
   plier(b) { const i = b.dataset.id; ui.plies.has(i) ? ui.plies.delete(i) : ui.plies.add(i); rendu(); },
   faites() { ui.faites = !ui.faites; rendu(); },
-  ranger(b) { const i = db.ideas.find((x) => x.id === b.dataset.id); choisis('Ranger dans quelle fiche ?', () => true, (p) => { const l = i.n.split('\n')[0], court = l.length > 60 ? l.slice(0, 59) + '…' : l; cree(p.id, court, { note: court === i.n ? '' : i.n }); db.ideas = db.ideas.filter((x) => x !== i); change(); refais(); rendu(); toast(p.id === 'r' ? 'Nouvelle branche créée' : `Rangée dans « ${p.name} »`); }, true); },
+  ranger(b) { const i = db.ideas.find((x) => x.id === b.dataset.id); choisis('Ranger dans quelle fiche ?', () => true, (p) => { const l = i.n.split('\n')[0], court = l.length > 60 ? l.slice(0, 59) + '…' : l; const n = cree(p.id, court, { note: nomPropre(court) === i.n ? '' : i.n }); db.ideas = db.ideas.filter((x) => x !== i); change(); refais(); rendu(); if (!avertit(court, n)) toast(p.id === 'r' ? 'Nouvelle branche créée' : `Rangée dans « ${p.name} »`); }, true); },
   delidee(b) { const k = db.ideas.findIndex((x) => x.id === b.dataset.id), [i] = db.ideas.splice(k, 1); change(); rendu(); toast('Idée supprimée', 'Annuler', () => { db.ideas.splice(k, 0, i); change(); rendu(); }); },
   sauver, obsidian, restaurer() { $('#fichier').click(); },
   zero() { confirme('Tout effacer ?', 'Toutes tes fiches, idées et photos seront perdues. Fais une sauvegarde avant si tu veux pouvoir revenir en arrière.', 'Tout effacer', async () => { const avant = db; db = { ...vide(), rev: db.rev }; if (!await ecris(true)) { db = avant; refais(); badge(); rendu(); toast('L’effacement a échoué. Rien n’a été effacé.'); return; } ui.sel = 'r'; ui.iso = null; refais(); try { await tx('photos', 'readwrite', (s) => s.clear()); } catch (e) { /* sans gravité */ } cachePhoto.clear(); badge(); va('arbre'); toast('Tout est effacé'); }); },
@@ -532,7 +583,7 @@ const actions = {
 };
 document.addEventListener('click', (e) => { const v = e.target.closest('[data-v]'); if (v) { va(v.dataset.v); return; } const b = e.target.closest('[data-a]'); if (b && actions[b.dataset.a]) actions[b.dataset.a](b); });
 const formes = {
-  enfant(v) { const n = cree(ui.sel, v); refais(); if (ui.view === 'arbre') { ui.spin = false; vise(n.id); } rendu(); $('#enfant').focus(); },
+  enfant(v) { const n = cree(ui.sel, v); refais(); avertit(v, n); if (ui.view === 'arbre') { ui.spin = false; vise(n.id); } rendu(); $('#enfant').focus(); },
   tache(v) { const n = N[ui.sel]; (n.tasks = n.tasks || []).push({ id: uid(), n: v, f: 0 }); change(); rendu(); $('#ntache').focus(); },
   idee(v) { db.ideas.unshift({ id: uid(), n: v }); change(); rendu(); $('#idee').focus(); }
 };
